@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: cbse-class10-whatsapp-coach
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: COACH_API_BASE
+        value: https://cbse-ai-study-coach-4g8s.onrender.com/api
+      - key: WEB_APP_URL
+        value: https://cbse-ai-study-coach-cbqj.vercel.app
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

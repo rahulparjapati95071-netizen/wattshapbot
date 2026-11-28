@@ -1,0 +1,33 @@
+name: Daily CBSE Class 10 WhatsApp PYQ Push
+
+on:
+  schedule:
+    # 00:30 UTC == 06:00 AM IST | 12:30 UTC == 06:00 PM IST
+    - cron: "30 0,12 * * *"
+  workflow_dispatch:
+
+jobs:
+  daily-pyq-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Send daily Class 10 PYQ & countdown
+        env:
+          WHATSAPP_ACCESS_TOKEN: ${{ secrets.WHATSAPP_ACCESS_TOKEN }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+          DEFAULT_RECIPIENT_PHONE: ${{ secrets.DEFAULT_RECIPIENT_PHONE }}
+          WHATSAPP_TEMPLATE_NAME: ${{ secrets.WHATSAPP_TEMPLATE_NAME }}
+          WHATSAPP_TEMPLATE_LANG: ${{ secrets.WHATSAPP_TEMPLATE_LANG }}
+          COACH_API_BASE: https://cbse-ai-study-coach-4g8s.onrender.com/api
+          WEB_APP_URL: https://cbse-ai-study-coach-cbqj.vercel.app
+        run: python daily_push.py --send
