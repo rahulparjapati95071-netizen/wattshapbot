@@ -1,4 +1,4 @@
-"""Scheduled 6:00 AM & 6:00 PM IST Class 10 PYQ + Board Countdown WhatsApp push."""
+"""Scheduled 6:00 AM & 6:00 PM IST Class 10 PYQ + Board Countdown push (Telegram/WhatsApp)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import sys
 
 from coach_client import CoachSettings, ask_study_coach_api
 from coach_formatter import days_until_board_exam
+from telegram_bot import build_telegram_inline_keyboard, send_telegram_message
 from whatsapp_cloud import send_template_message, send_text_message
 
 
@@ -28,23 +29,36 @@ def build_daily_pyq_message(settings: CoachSettings) -> str:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse CLI arguments."""
-    parser = argparse.ArgumentParser(description="Daily CBSE Class 10 PYQ WhatsApp Push")
+    parser = argparse.ArgumentParser(description="Daily CBSE Class 10 PYQ Push")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="Print daily message only.")
-    mode.add_argument("--send", action="store_true", help="Send via Meta WhatsApp Cloud API.")
+    mode.add_argument("--send", action="store_true", help="Send to configured channels.")
+    parser.add_argument(
+        "--channel",
+        choices=("auto", "telegram", "whatsapp", "all"),
+        default="auto",
+        help="Target channel (auto sends to whichever channel secrets are configured).",
+    )
     return parser.parse_args(argv)
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Generate and optionally send the scheduled Class 10 Board booster."""
-    args = parse_args(argv)
-    settings = CoachSettings.from_env()
-    message = build_daily_pyq_message(settings)
+def _send_telegram(message: str, settings: CoachSettings) -> bool:
+    bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not bot_token or not chat_id:
+        return False
 
-    if args.dry_run:
-        print(message)
-        return 0
+    send_telegram_message(
+        bot_token=bot_token,
+        chat_id=chat_id,
+        text=message,
+        reply_markup=build_telegram_inline_keyboard(settings.web_app_url),
+    )
+    print(f"Daily Class 10 PYQ push sent to Telegram ({chat_id}).")
+    return True
 
+
+def _send_whatsapp(message: str) -> bool:
     access_token = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()
     phone_number_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
     recipient = os.environ.get("DEFAULT_RECIPIENT_PHONE", "").strip()
@@ -52,12 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     template_lang = os.environ.get("WHATSAPP_TEMPLATE_LANG", "en").strip() or "en"
 
     if not access_token or not phone_number_id or not recipient:
-        print(
-            "Error: WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, and "
-            "DEFAULT_RECIPIENT_PHONE are required.",
-            file=sys.stderr,
-        )
-        return 1
+        return False
 
     if template_name:
         send_template_message(
@@ -70,8 +79,34 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         send_text_message(phone_number_id, access_token, recipient, message)
+    print("Daily Class 10 PYQ push sent to WhatsApp.")
+    return True
 
-    print("Daily Class 10 PYQ push sent successfully.")
+
+def main(argv: list[str] | None = None) -> int:
+    """Generate and optionally send the scheduled Class 10 Board booster."""
+    args = parse_args(argv)
+    settings = CoachSettings.from_env()
+    message = build_daily_pyq_message(settings)
+
+    if args.dry_run:
+        print(message)
+        return 0
+
+    sent_any = False
+    if args.channel in ("auto", "telegram", "all"):
+        sent_any = _send_telegram(message, settings) or sent_any
+    if args.channel in ("auto", "whatsapp", "all"):
+        sent_any = _send_whatsapp(message) or sent_any
+
+    if not sent_any:
+        print(
+            "Error: Configure TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID or "
+            "Meta WhatsApp Cloud API secrets.",
+            file=sys.stderr,
+        )
+        return 1
+
     return 0
 
 

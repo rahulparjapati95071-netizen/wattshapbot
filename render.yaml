@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cbse-class10-whatsapp-coach
+    name: cbse-class10-study-coach-bot
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
@@ -13,6 +13,12 @@ services:
         value: https://cbse-ai-study-coach-4g8s.onrender.com/api
       - key: WEB_APP_URL
         value: https://cbse-ai-study-coach-cbqj.vercel.app
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: WHATSAPP_VERIFY_TOKEN
         sync: false
       - key: WHATSAPP_ACCESS_TOKEN
@@ -20,6 +26,4 @@ services:
       - key: WHATSAPP_PHONE_NUMBER_ID
         sync: false
       - key: WHATSAPP_APP_SECRET
-        sync: false
-      - key: GEMINI_API_KEY
         sync: false

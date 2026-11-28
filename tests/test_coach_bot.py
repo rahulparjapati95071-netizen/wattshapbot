@@ -20,6 +20,11 @@ from coach_formatter import (
     split_whatsapp_message,
 )
 from daily_push import main as daily_push_main
+from telegram_bot import (
+    extract_telegram_event,
+    handle_telegram_event,
+    whatsapp_md_to_telegram_html,
+)
 from whatsapp_cloud import extract_incoming_messages, verify_webhook_signature
 
 client = TestClient(app)
@@ -194,5 +199,95 @@ def test_daily_push_dry_run_and_send(monkeypatch, capsys):
         monkeypatch.delenv("WHATSAPP_TEMPLATE_NAME", raising=False)
 
         with patch("daily_push.send_text_message") as mock_send:
-            assert daily_push_main(["--send"]) == 0
+            assert daily_push_main(["--send", "--channel", "whatsapp"]) == 0
             mock_send.assert_called_once()
+
+
+def test_telegram_html_and_slash_commands():
+    rendered = whatsapp_md_to_telegram_html("*Title* <test> `V = IR` & 2*3")
+    assert "<b>Title</b>" in rendered
+    assert "&lt;test&gt;" in rendered
+    assert "<code>V = IR</code>" in rendered
+    assert "2*3" in rendered
+
+    settings = CoachSettings(
+        api_base="https://example.com/api",
+        web_app_url="https://cbse-ai-study-coach-cbqj.vercel.app",
+    )
+    assert "CBSE Class 10 AI Study Coach" in route_user_text("/start@cbse_bot", settings)
+
+    with patch("coach_client.ask_study_coach_api", return_value="Mocked PYQ") as mock_ask:
+        assert route_user_text("/pyq@cbse_bot Light", settings) == "Mocked PYQ"
+        assert "Light" in mock_ask.call_args.args[0]
+
+
+def test_telegram_event_extraction_and_webhook(monkeypatch):
+    text_evt = extract_telegram_event(
+        {"message": {"chat": {"id": 12345}, "text": "/start"}}
+    )
+    assert text_evt is not None and text_evt.event_type == "text" and text_evt.chat_id == "12345"
+
+    id_evt = extract_telegram_event(
+        {"message": {"chat": {"id": 12345}, "text": "/id@mybot"}}
+    )
+    assert id_evt is not None and id_evt.event_type == "id"
+
+    photo_evt = extract_telegram_event(
+        {
+            "message": {
+                "chat": {"id": 12345},
+                "photo": [{"file_id": "small"}, {"file_id": "large_123"}],
+                "caption": "Solve Q2",
+            }
+        }
+    )
+    assert photo_evt is not None and photo_evt.event_type == "image"
+    assert photo_evt.file_id == "large_123"
+
+    cb_evt = extract_telegram_event(
+        {
+            "callback_query": {
+                "id": "cb_99",
+                "data": "cmd:pyq",
+                "message": {"chat": {"id": 12345}},
+            }
+        }
+    )
+    assert cb_evt is not None and cb_evt.event_type == "callback" and cb_evt.callback_id == "cb_99"
+
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "sec_123")
+    bad = client.post("/telegram/webhook", json={"message": {"chat": {"id": 1}, "text": "hi"}})
+    assert bad.status_code == 403
+
+    with patch("app.handle_telegram_event") as mock_tg:
+        ok = client.post(
+            "/telegram/webhook",
+            headers={"X-Telegram-Bot-Api-Secret-Token": "sec_123"},
+            json={"message": {"chat": {"id": 1}, "text": "/menu"}},
+        )
+        assert ok.status_code == 200
+        assert ok.json() == {"status": "ok"}
+        mock_tg.assert_called_once()
+
+
+def test_telegram_handle_event_and_daily_push(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot_tok")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "999888")
+
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.send_telegram_message") as mock_send_tg,
+    ):
+        evt = extract_telegram_event({"message": {"chat": {"id": 999888}, "text": "/start"}})
+        assert evt is not None
+        handle_telegram_event(evt, bot_token="bot_tok")
+        mock_send_tg.assert_called_once()
+        _, kwargs = mock_send_tg.call_args
+        assert kwargs["reply_markup"] is not None
+
+    with (
+        patch("daily_push.ask_study_coach_api", return_value="*PYQ:* State Ohm Law"),
+        patch("daily_push.send_telegram_message") as mock_daily_tg,
+    ):
+        assert daily_push_main(["--send", "--channel", "telegram"]) == 0
+        mock_daily_tg.assert_called_once()

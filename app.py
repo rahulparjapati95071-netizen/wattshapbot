@@ -1,7 +1,8 @@
-"""24/7 FastAPI webhook server bridging Meta WhatsApp Cloud API & Class 10 AI Coach."""
+"""24/7 FastAPI webhook server for Telegram Bot & Meta WhatsApp Cloud API."""
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import logging
 import os
 from typing import Any
@@ -16,6 +17,11 @@ from coach_client import (
     route_user_text,
 )
 from coach_formatter import days_until_board_exam
+from telegram_bot import (
+    configure_telegram_webhook,
+    extract_telegram_event,
+    handle_telegram_event,
+)
 from whatsapp_cloud import (
     IncomingMessage,
     download_media,
@@ -25,13 +31,34 @@ from whatsapp_cloud import (
 )
 
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("whatsapp_coach")
+logger = logging.getLogger("study_coach_bot")
 
-app = FastAPI(title="CBSE Class 10 AI Study Coach — WhatsApp Bot")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Auto-register Telegram webhook on Render startup when token and base URL exist."""
+    bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    base_url = (
+        os.environ.get("TELEGRAM_WEBHOOK_BASE_URL")
+        or os.environ.get("RENDER_EXTERNAL_URL")
+        or ""
+    ).strip().rstrip("/")
+    secret_token = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
+
+    if bot_token and base_url:
+        try:
+            configure_telegram_webhook(bot_token, f"{base_url}/telegram/webhook", secret_token)
+            logger.info("Registered Telegram webhook at %s/telegram/webhook", base_url)
+        except Exception:
+            logger.exception("Failed auto-registering Telegram webhook on startup.")
+    yield
+
+
+app = FastAPI(title="CBSE Class 10 AI Study Coach — 24/7 Bot", lifespan=lifespan)
 
 
 def _process_single_message(msg: IncomingMessage) -> None:
-    """Resolve a student's WhatsApp message and reply via Meta Cloud API."""
+    """Resolve an incoming WhatsApp message and reply via Meta Cloud API."""
     access_token = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()
     phone_number_id = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
     if not access_token or not phone_number_id:
@@ -69,8 +96,10 @@ def health() -> dict[str, Any]:
     """Health check endpoint for Render and uptime monitors."""
     return {
         "status": "ok",
-        "service": "cbse-class10-whatsapp-coach",
+        "service": "cbse-class10-study-coach-bot",
         "days_to_boards": days_until_board_exam(),
+        "telegram_configured": bool(os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()),
+        "whatsapp_configured": bool(os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()),
     }
 
 
@@ -102,3 +131,22 @@ async def receive_webhook(request: Request, background_tasks: BackgroundTasks) -
         background_tasks.add_task(_process_single_message, msg)
 
     return {"status": "accepted"}
+
+
+@app.post("/telegram/webhook")
+async def receive_telegram_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+) -> dict[str, str]:
+    """Accept incoming Telegram Bot updates and process replies asynchronously."""
+    expected_secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
+    provided_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "").strip()
+    if expected_secret and expected_secret != provided_secret:
+        raise HTTPException(status_code=403, detail="Invalid Telegram webhook secret.")
+
+    payload = await request.json()
+    event = extract_telegram_event(payload)
+    if event is not None:
+        background_tasks.add_task(handle_telegram_event, event)
+
+    return {"status": "ok"}

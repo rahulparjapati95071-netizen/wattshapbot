@@ -79,9 +79,13 @@ def ask_study_coach_api(prompt: str, settings: CoachSettings) -> str:
 
 
 def route_user_text(user_text: str, settings: CoachSettings) -> str:
-    """Map WhatsApp text commands or natural questions to Study Coach responses."""
+    """Map Telegram/WhatsApp slash commands or natural questions to Study Coach responses."""
     raw = (user_text or "").strip()
-    lowered = raw.lower()
+    normalized = raw.lstrip("/")
+    if "@" in normalized.split(" ", 1)[0]:
+        cmd_part, *rest = normalized.split(" ", 1)
+        normalized = cmd_part.split("@", 1)[0] + (f" {rest[0]}" if rest else "")
+    lowered = normalized.lower().strip()
 
     if not raw or lowered in {"hi", "hello", "hey", "start", "menu", "help", "?"}:
         return build_menu_text(settings.web_app_url)
@@ -99,7 +103,7 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
         return ask_study_coach_api(prompt, settings)
 
     if lowered == "pyq" or lowered.startswith("pyq "):
-        topic = raw[3:].strip()
+        topic = normalized[3:].strip()
         focus = f" on '{topic}'" if topic else " from Mathematics or Science"
         prompt = (
             f"Give 1 high-probability repeated CBSE Class 10 Board PYQ{focus} (2–3 marks) "
@@ -108,7 +112,7 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
         return ask_study_coach_api(prompt, settings)
 
     if lowered == "quiz" or lowered.startswith("quiz "):
-        topic = raw[4:].strip()
+        topic = normalized[4:].strip()
         focus = f" on '{topic}'" if topic else " from CBSE Class 10 Science or Maths"
         prompt = (
             f"Give 1 CBSE Class 10 Board Section-A MCQ{focus} with 4 options (A, B, C, D), "
@@ -117,7 +121,7 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
         return ask_study_coach_api(prompt, settings)
 
     if lowered.startswith("notes "):
-        topic = raw[6:].strip()
+        topic = normalized[6:].strip()
         prompt = (
             f"Create 10-minute high-yield CBSE Class 10 revision notes for '{topic}' "
             "with key formulas/definitions, 2 quick recall flashcards, and 1 board tip."
