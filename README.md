@@ -25,12 +25,6 @@ This configures all slash commands + bot description automatically and starts lo
 3. Render automatically provides `RENDER_EXTERNAL_URL`, so on startup the app registers `https://<your-render-url>/telegram/webhook` and all `/start`, `/pyq`, `/quiz`, `/notes`, `/plan`, `/app`, `/id` slash commands automatically.
 4. *(Tip)* Ping `https://<your-render-url>/health` every 10–14 min via UptimeRobot (free) to keep Render awake 24/7.
 
-### 3. Enable 6:00 AM & 6:00 PM IST Daily PYQ Broadcasts
-1. Message `/id` to your new Telegram bot to get your Chat ID (or create a public Telegram Channel like `@cbse_class10_pyq`, add your bot as Admin, and use `@cbse_class10_pyq` so **all students** receive daily PYQs!).
-2. In GitHub Repo **Settings -> Secrets and variables -> Actions**, add:
-   * `TELEGRAM_BOT_TOKEN`
-   * `TELEGRAM_CHAT_ID`
-
 ## Features Available in Chat
 * Send any **Class 10 NCERT doubt** directly (Maths, Science, SST, English, Hindi, IT)
 * `/start` or `/menu` — Interactive button menu + Feb 16, 2027 Board Exam countdown

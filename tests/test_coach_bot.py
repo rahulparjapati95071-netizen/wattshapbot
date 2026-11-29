@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 
 from app import app
-from coach_client import CoachSettings, load_dotenv_if_present, route_user_text
+from coach_client import CoachSettings, ask_study_coach_api, load_dotenv_if_present, route_user_text
 from coach_formatter import (
     IST,
     days_until_board_exam,
@@ -20,7 +20,6 @@ from coach_formatter import (
     latex_to_unicode,
     split_whatsapp_message,
 )
-from daily_push import main as daily_push_main
 from telegram_bot import (
     extract_telegram_event,
     fetch_and_handle_updates,
@@ -43,6 +42,13 @@ def test_latex_and_countdown():
 
     fixed = datetime(2027, 2, 6, 6, 0, tzinfo=IST)
     assert days_until_board_exam(fixed) == 10
+
+    chem = latex_to_unicode(
+        r"6CO_2 + 6H_2O \xrightarrow[\text{Chlorophyll}]{\text{Sunlight}} C_6H_{12}O_6 + 6O_2"
+    )
+    assert "6CO₂ + 6H₂O" in chem
+    assert "Sunlight / Chlorophyll" in chem
+    assert "C₆H₁₂O₆ + 6O₂" in chem
 
 
 def test_format_coach_reply_parses_structured_json():
@@ -188,21 +194,35 @@ def test_fastapi_health_and_webhook_endpoints(monkeypatch):
         mock_bg.assert_called_once()
 
 
-def test_daily_push_dry_run_and_send(monkeypatch, capsys):
-    with patch("daily_push.ask_study_coach_api", return_value="*PYQ:* State Lenz Law"):
-        assert daily_push_main(["--dry-run"]) == 0
-        out = capsys.readouterr().out
-        assert "CBSE Class 10 Daily Board Booster" in out
-        assert "State Lenz Law" in out
+def test_format_coach_reply_handles_fenced_and_malformed_json():
+    fenced = '```json\n{"title": "Photosynthesis", "sections": [{"type": "definition", "term": "Photosynthesis", "definition": "Plants make glucose.", "formula": "6CO_2 + 6H_2O \\xrightarrow[Chlorophyll]{Sunlight} C_6H_{12}O_6 + 6O_2"}]}\n```'
+    formatted = format_coach_reply(fenced)
+    assert "*Photosynthesis*" in formatted
+    assert "6CO₂ + 6H₂O" in formatted
+    assert not formatted.startswith("{")
 
-        monkeypatch.setenv("WHATSAPP_ACCESS_TOKEN", "tok")
-        monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "12345")
-        monkeypatch.setenv("DEFAULT_RECIPIENT_PHONE", "919507114920")
-        monkeypatch.delenv("WHATSAPP_TEMPLATE_NAME", raising=False)
+    truncated = '{"title": "Photosynthesis", "intro": "Plants make food using sunlight.", "sections": [{"type": "definition"'
+    recovered = format_coach_reply(truncated)
+    assert "Photosynthesis" in recovered
+    assert "Plants make food using sunlight." in recovered
+    assert '"responseType"' not in recovered
+    assert not recovered.startswith("{")
 
-        with patch("daily_push.send_text_message") as mock_send:
-            assert daily_push_main(["--send", "--channel", "whatsapp"]) == 0
-            mock_send.assert_called_once()
+    md_text = "### Heading\n\n* **Point:** Details\n\nLine 2"
+    normalized = format_coach_reply(md_text)
+    assert "*Heading*\n\n• *Point:* Details\n\nLine 2" == normalized
+
+
+def test_ask_study_coach_api_uses_english_gemini_when_configured():
+    settings = CoachSettings(
+        api_base="https://example.com/api",
+        web_app_url="https://cbse-ai-study-coach-cbqj.vercel.app",
+        gemini_api_key="gem_test_key",
+    )
+    with patch("coach_client._call_gemini", return_value="*Photosynthesis*\nPlants make food.") as mock_gem:
+        reply = ask_study_coach_api("What is photosynthesis?", settings)
+        assert "*Photosynthesis*" in reply
+        assert "clear, concise, student-friendly English" in mock_gem.call_args.args[0][0]["text"]
 
 
 def test_telegram_html_and_slash_commands():
@@ -277,9 +297,8 @@ def test_telegram_event_extraction_and_webhook(monkeypatch):
         mock_tg.assert_called_once()
 
 
-def test_telegram_handle_event_and_daily_push(monkeypatch):
+def test_telegram_handle_event(monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot_tok")
-    monkeypatch.setenv("TELEGRAM_CHAT_ID", "999888")
 
     with (
         patch("telegram_bot.send_chat_action"),
@@ -291,13 +310,6 @@ def test_telegram_handle_event_and_daily_push(monkeypatch):
         mock_send_tg.assert_called_once()
         _, kwargs = mock_send_tg.call_args
         assert kwargs["reply_markup"] is not None
-
-    with (
-        patch("daily_push.ask_study_coach_api", return_value="*PYQ:* State Ohm Law"),
-        patch("daily_push.send_telegram_message") as mock_daily_tg,
-    ):
-        assert daily_push_main(["--send", "--channel", "telegram"]) == 0
-        mock_daily_tg.assert_called_once()
 
 
 def test_dotenv_loading_and_polling_updates(tmp_path, monkeypatch):

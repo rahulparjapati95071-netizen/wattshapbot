@@ -35,7 +35,7 @@ BOT_COMMANDS = [
     {"command": "notes", "description": "High-yield notes (e.g. /notes Electricity)"},
     {"command": "plan", "description": "Today's Class 10 revision target"},
     {"command": "app", "description": "Links to Notes, Visual & Test Studios"},
-    {"command": "id", "description": "Show your Telegram Chat ID for daily push"},
+    {"command": "id", "description": "Show your Telegram Chat ID"},
 ]
 
 BOT_DESCRIPTION = (
@@ -263,11 +263,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
 
     try:
         if event.event_type == "id":
-            reply = (
-                f"Aapka Telegram Chat ID: `{event.chat_id}`\n\n"
-                "Daily 6 AM / 6 PM PYQ alerts ke liye GitHub Secret `TELEGRAM_CHAT_ID` "
-                "mein yeh ID daal sakte hain."
-            )
+            reply = f"Your Telegram Chat ID: `{event.chat_id}`"
         elif event.event_type == "callback":
             reply, reply_markup = _resolve_callback(event.text, settings)
         elif event.event_type == "text":
@@ -280,15 +276,15 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
             reply = inspect_homework_image(image_bytes, "image/jpeg", event.caption, settings)
         else:
             reply = (
-                "Abhi main text questions aur homework photos support karta hoon.\n\n"
+                "Right now I support text questions and homework photos.\n\n"
                 + build_menu_text(settings.web_app_url)
             )
             reply_markup = build_telegram_inline_keyboard(settings.web_app_url)
     except Exception:
         logger.exception("Failed handling Telegram event for chat %s", event.chat_id)
         reply = (
-            "Abhi AI server busy ya wake-up mode mein hai (30 sec baad try karein), "
-            f"ya seedha web app use karein: {settings.web_app_url}/ai-coach"
+            "The AI server is busy or waking up right now. Please try again in 30 seconds, "
+            f"or use the web app: {settings.web_app_url}/ai-coach"
         )
 
     send_telegram_message(token, event.chat_id, reply, reply_markup=reply_markup)
@@ -306,7 +302,7 @@ def _resolve_callback(data: str, settings: CoachSettings) -> tuple[str, dict[str
 
     if data == "cmd:notes_help":
         return (
-            "Kis chapter ke rapid revision notes chahiye? Aise likh kar bhejein:\n"
+            "Which chapter do you want rapid revision notes for? Send a command like:\n"
             "`/notes Quadratic Equations`\n"
             "`/notes Carbon and its Compounds`\n"
             "`/notes Nationalism in India`",
@@ -315,9 +311,9 @@ def _resolve_callback(data: str, settings: CoachSettings) -> tuple[str, dict[str
 
     if data == "cmd:photo_help":
         return (
-            "Apni notebook ya textbook question ki saaf photo seedha is chat mein bhejein "
-            "(optional caption ke saath, jaise _Solve Q3_).\n\n"
-            f"Ya full Homework Scanner kholein: {settings.web_app_url}/notes-studio",
+            "Send a clear photo of your notebook or textbook question directly in this chat "
+            "(with an optional caption like _Solve Q3_).\n\n"
+            f"Or open the Homework Scanner: {settings.web_app_url}/notes-studio",
             None,
         )
 

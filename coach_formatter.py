@@ -31,6 +31,14 @@ LATEX_REPLACEMENTS: list[tuple[str, str]] = [
 ]
 
 
+SUBSCRIPT_MAP = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def _replace_subscript(match: re.Match[str]) -> str:
+    digits = match.group(1) or match.group(2) or ""
+    return digits.translate(SUBSCRIPT_MAP)
+
+
 def days_until_board_exam(now_ist: datetime | None = None) -> int:
     """Return non-negative days remaining until CBSE Class 10 Boards (Feb 16, 2027)."""
     current = (now_ist or datetime.now(IST)).date()
@@ -38,12 +46,20 @@ def days_until_board_exam(now_ist: datetime | None = None) -> int:
 
 
 def latex_to_unicode(text: str) -> str:
-    """Convert common KaTeX/LaTeX math snippets into clean WhatsApp-readable text."""
+    """Convert common KaTeX/LaTeX math snippets into clean chat-readable text."""
     if not text:
         return ""
 
     cleaned = text.replace("$", "")
     cleaned = re.sub(r"\\text\{([^{}]*)\}", r"\1", cleaned)
+    cleaned = re.sub(
+        r"\\xrightarrow\[([^\]]*)\]\{([^{}]*)\}",
+        lambda m: f" → ({m.group(2).strip()} / {m.group(1).strip()}) "
+        if m.group(1).strip() and m.group(2).strip()
+        else f" → ({(m.group(2) or m.group(1)).strip()}) ",
+        cleaned,
+    )
+    cleaned = re.sub(r"\\xrightarrow\{([^{}]*)\}", r" → (\1) ", cleaned)
 
     # Convert simple fractions and square roots iteratively for nested expressions.
     for _ in range(3):
@@ -53,9 +69,20 @@ def latex_to_unicode(text: str) -> str:
     for pattern, symbol in LATEX_REPLACEMENTS:
         cleaned = re.sub(pattern, symbol, cleaned)
 
+    cleaned = re.sub(r"_\{(\d+)\}|_(\d)", _replace_subscript, cleaned)
     cleaned = cleaned.replace("^2", "²").replace("^{2}", "²")
     cleaned = cleaned.replace("^3", "³").replace("^{3}", "³")
-    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    return cleaned.strip()
+
+
+def _normalize_plain_markdown(text: str) -> str:
+    """Convert standard Markdown headings/bold/bullets into clean chat formatting."""
+    cleaned = re.sub(r"^#{1,6}[ \t]+(.+?)[ \t]*$", r"*\1*", text, flags=re.MULTILINE)
+    cleaned = re.sub(r"\*\*([^*\n]+)\*\*", r"*\1*", cleaned)
+    cleaned = re.sub(r"^[ \t]*\*[ \t]+", "• ", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"^[ \t]*-{3,}[ \t]*$", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
 
 
@@ -80,9 +107,15 @@ def _format_section(section: dict[str, Any]) -> list[str]:
         term = section.get("term", "Definition")
         defn = latex_to_unicode(str(section.get("definition", "")))
         formula = latex_to_unicode(str(section.get("formula", "")))
+        example = latex_to_unicode(str(section.get("example", "")))
+        key_point = latex_to_unicode(str(section.get("keyPoint", "")))
         lines.append(f"*{term}:* {defn}")
         if formula:
             lines.append(f"Formula: `{formula}`")
+        if example:
+            lines.append(f"Example: {example}")
+        if key_point:
+            lines.append(f"_Key Point:_ {key_point}")
         return lines
 
     if sec_type == "formula_group":
@@ -144,19 +177,63 @@ def _format_section(section: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _strip_code_fences(text: str) -> str:
+    """Remove surrounding markdown code fences like ```json ... ``` if present."""
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", stripped)
+        stripped = re.sub(r"\s*```$", "", stripped)
+    return stripped.strip()
+
+
+def _parse_json_lenient(text: str) -> dict[str, Any] | None:
+    """Parse Study Coach JSON even if wrapped in code fences or containing unescaped LaTeX."""
+    candidate = _strip_code_fences(text)
+    if not candidate.startswith("{"):
+        return None
+
+    for attempt in (
+        candidate,
+        re.sub(r'\\(?!["\\/bfnrtu])', r"\\\\", candidate),
+    ):
+        try:
+            parsed = json.loads(attempt)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def _extract_partial_json_text(text: str) -> str:
+    """Recover readable text if the backend returned truncated/malformed JSON."""
+    fields = re.findall(
+        r'"(?:title|intro|term|definition|formula|content|question|answer|step|summary|examTip)"\s*:\s*"((?:[^"\\]|\\.)*)"',
+        text,
+    )
+    if fields:
+        cleaned_parts: list[str] = []
+        for raw_val in fields:
+            unescaped = raw_val.replace('\\"', '"').replace("\\n", "\n")
+            val = latex_to_unicode(unescaped)
+            if val and val not in cleaned_parts:
+                cleaned_parts.append(val)
+        if cleaned_parts:
+            return "\n\n".join(cleaned_parts)
+    return latex_to_unicode(text)
+
+
 def format_coach_reply(raw_reply: str) -> str:
-    """Convert Study Coach JSON or plain-text reply into formatted WhatsApp text."""
+    """Convert Study Coach JSON or plain-text reply into formatted chat text."""
     text = (raw_reply or "").strip()
     if not text:
-        return "Sorry, empty response mila. Kripya apna sawal dobara bhejein."
+        return "Sorry, I received an empty response. Please send your question again."
 
-    try:
-        payload = json.loads(text)
-    except json.JSONDecodeError:
-        return latex_to_unicode(text)
-
-    if not isinstance(payload, dict):
-        return latex_to_unicode(text)
+    payload = _parse_json_lenient(text)
+    if payload is None:
+        if _strip_code_fences(text).startswith("{"):
+            return _extract_partial_json_text(text)
+        return _normalize_plain_markdown(latex_to_unicode(text))
 
     blocks: list[str] = []
     title = latex_to_unicode(str(payload.get("title", "")))
@@ -182,7 +259,7 @@ def format_coach_reply(raw_reply: str) -> str:
         blocks.append(f"*Examiner Tip:* {exam_tip}")
 
     rendered = "\n\n".join(blocks).strip()
-    return rendered or latex_to_unicode(text)
+    return rendered or _extract_partial_json_text(text)
 
 
 def split_whatsapp_message(text: str, max_chars: int = WHATSAPP_CHUNK_LIMIT) -> list[str]:

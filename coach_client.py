@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+import logging
 import os
 from pathlib import Path
+from typing import Any
 import requests
 
 from coach_formatter import days_until_board_exam, format_coach_reply
+
+logger = logging.getLogger("study_coach_bot.client")
 
 DEFAULT_API_BASE = "https://cbse-ai-study-coach-4g8s.onrender.com/api"
 DEFAULT_WEB_URL = "https://cbse-ai-study-coach-cbqj.vercel.app"
@@ -57,13 +61,13 @@ def build_menu_text(web_url: str) -> str:
         "*CBSE Class 10 AI Study Coach (2026–27)*\n"
         f"Board Exam Countdown (Feb 16, 2027): *{days_left} days left*\n\n"
         "*Commands:*\n"
-        "• Seedha apna *NCERT doubt* bhejo (e.g. _Explain Ohm's Law_)\n"
+        "• Send any *NCERT doubt* directly (e.g. _Explain Ohm's Law_)\n"
         "• *pyq* — Repeated CBSE Board PYQ + solution\n"
         "• *quiz* — Quick Board MCQ practice question\n"
         "• *notes <chapter>* — High-yield revision notes & flashcards\n"
         "• *plan* — Today's Class 10 revision target\n"
         "• *app* — Direct links to Notes, Visual & Test Studios\n"
-        "• *Photo bhejo* — Notebook / homework doubt scan\n\n"
+        "• *Send a Photo* — Notebook / homework doubt scan\n\n"
         f"Full Web App: {web_url}"
     )
 
@@ -78,16 +82,54 @@ def build_app_links_text(web_url: str) -> str:
         f"• AI Visual & Video Diagrams: {web_url}/visual-studio\n"
         f"• Board Tests & 10-Yr PYQ Bank: {web_url}/tests\n"
         f"• Revision & Daily Planner: {web_url}/revision\n"
-        f"• Settings & Daily Email PYQs: {web_url}/settings"
+        f"• Settings: {web_url}/settings"
     )
 
 
+def _call_gemini(parts: list[dict[str, Any]], api_key: str) -> str:
+    """Call Gemini 2.5 Flash generateContent and return plain text."""
+    endpoint = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"gemini-2.5-flash:generateContent?key={api_key}"
+    )
+    response = requests.post(
+        endpoint,
+        json={"contents": [{"parts": parts}]},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    candidates = response.json().get("candidates") or []
+    resp_parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
+    return "\n".join(str(p.get("text", "")) for p in resp_parts if p.get("text")).strip()
+
+
 def ask_study_coach_api(prompt: str, settings: CoachSettings) -> str:
-    """Call POST /api/ai/demo-chat on the Render backend and format the reply."""
+    """Generate an NCERT-aligned CBSE Class 10 reply (Gemini direct or Render backend)."""
+    if settings.gemini_api_key:
+        coach_prompt = (
+            "You are CBSE Class 10 AI Study Coach (2026-27 NCERT syllabus). "
+            "Reply in clear, concise, student-friendly English (unless the student explicitly "
+            "writes in Hindi or asks for Hindi). Never return JSON or raw LaTeX; use plain "
+            "Telegram-friendly formatting (*bold* headings, bullet points, and Unicode symbols "
+            "like CO₂, H₂O, →, ², √). Include a brief Examiner Tip when helpful.\n\n"
+            f"Student request: {prompt}"
+        )
+        try:
+            answer = _call_gemini([{"text": coach_prompt}], settings.gemini_api_key)
+            if answer:
+                return format_coach_reply(answer)
+        except Exception:
+            logger.warning("Direct Gemini call failed; falling back to Study Coach backend.", exc_info=True)
+
     url = f"{settings.api_base}/ai/demo-chat"
+    english_prompt = (
+        f"{prompt}\n\n"
+        "[Instruction: Reply in clear CBSE Class 10 English unless the student asked in Hindi. "
+        "Do not use Hinglish.]"
+    )
     response = requests.post(
         url,
-        json={"message": prompt},
+        json={"message": english_prompt},
         timeout=REQUEST_TIMEOUT_SECONDS,
         headers={"Content-Type": "application/json"},
     )
@@ -141,7 +183,7 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
 
     if lowered == "notes":
         return (
-            "Kis chapter ke rapid revision notes chahiye? Aise likh kar bhejein:\n"
+            "Which chapter do you want rapid revision notes for? Send a command like:\n"
             "`/notes Quadratic Equations`\n"
             "`/notes Carbon and its Compounds`\n"
             "`/notes Nationalism in India`"
@@ -167,40 +209,29 @@ def inspect_homework_image(
     """Solve a homework photo via Gemini Vision if configured, else guide cleanly."""
     if not settings.gemini_api_key:
         return (
-            "Photo mila! Homework image scan karne ke liye server par `GEMINI_API_KEY` set karein, "
-            f"ya apna photo seedha Notes Studio Homework Scanner par upload karein:\n"
+            "Photo received! To enable direct homework photo scanning, set `GEMINI_API_KEY` "
+            f"on the server, or upload your photo in Notes Studio Homework Scanner:\n"
             f"{settings.web_app_url}/notes-studio\n\n"
-            "Ya question text mein type karke bhejein — main turant step-by-step solve kar dunga!"
+            "Or type your question here as text and I will solve it step by step!"
         )
 
     prompt = (
         "You are CBSE Class 10 AI Study Coach. Read the student's notebook/homework image "
         "carefully and provide an NCERT-aligned step-by-step solution, formula, and board tip "
-        "in concise plain text (no raw LaTeX). "
+        "in clear, concise English (unless the note asks for another language) using plain "
+        "chat formatting (no raw JSON or raw LaTeX). "
         f"Student note: {caption or 'Solve this Class 10 question.'}"
     )
-    endpoint = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.5-flash:generateContent?key={settings.gemini_api_key}"
-    )
-    payload = {
-        "contents": [
+    answer = _call_gemini(
+        [
+            {"text": prompt},
             {
-                "parts": [
-                    {"text": prompt},
-                    {
-                        "inline_data": {
-                            "mime_type": mime_type or "image/jpeg",
-                            "data": base64.b64encode(image_bytes).decode("ascii"),
-                        }
-                    },
-                ]
-            }
-        ]
-    }
-    response = requests.post(endpoint, json=payload, timeout=REQUEST_TIMEOUT_SECONDS)
-    response.raise_for_status()
-    candidates = response.json().get("candidates") or []
-    parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
-    answer = "\n".join(str(p.get("text", "")) for p in parts if p.get("text")).strip()
-    return answer or "Image clear nahi dikh rahi, kripya saaf photo ya text question bhejein."
+                "inline_data": {
+                    "mime_type": mime_type or "image/jpeg",
+                    "data": base64.b64encode(image_bytes).decode("ascii"),
+                }
+            },
+        ],
+        settings.gemini_api_key,
+    )
+    return answer or "The image isn't clear enough. Please send a clearer photo or type the question."

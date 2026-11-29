@@ -76,14 +76,14 @@ def _process_single_message(msg: IncomingMessage) -> None:
             reply = inspect_homework_image(image_bytes, msg.mime_type, msg.caption, settings)
         else:
             reply = (
-                "Abhi main text questions aur homework photos support karta hoon.\n\n"
+                "Right now I support text questions and homework photos.\n\n"
                 + build_menu_text(settings.web_app_url)
             )
     except Exception:
         logger.exception("Failed generating study coach reply for %s", msg.sender)
         reply = (
-            "Abhi AI server busy ya wake-up mode mein hai (30 sec baad try karein), "
-            f"ya seedha web app use karein: {settings.web_app_url}/ai-coach"
+            "The AI server is busy or waking up right now. Please try again in 30 seconds, "
+            f"or use the web app: {settings.web_app_url}/ai-coach"
         )
 
     try:
