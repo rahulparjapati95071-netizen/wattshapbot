@@ -28,6 +28,7 @@ from coach_formatter import (
     latex_to_unicode,
     split_whatsapp_message,
 )
+from math_renderer import latex_to_clean_unicode, render_latex_to_png, sanitize_latex
 from pdf_generator import build_study_pdf
 from telegram_bot import (
     extract_telegram_event,
@@ -438,3 +439,190 @@ def test_telegram_pdf_and_image_dispatch(monkeypatch):
         handle_telegram_event(evt, bot_token="bot_tok")
         mock_img.assert_called_once()
         mock_photo.assert_called_once()
+
+
+def test_latex_math_renderer_and_sanitization():
+    sanitized = sanitize_latex(r"\left(x + \frac{1}{x}\right) = \sqrt{b^2 - 4ac}")
+    assert r"\left" not in sanitized
+    assert r"\right" not in sanitized
+
+    rendered = render_latex_to_png(r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}")
+    assert rendered.png_bytes is not None
+    assert rendered.png_bytes.startswith(b"\x89PNG")
+    assert rendered.width_px > 50 and rendered.height_px > 20
+    assert "±" in rendered.fallback_unicode
+
+    broken_cleaned = latex_to_clean_unicode(r"\left(\frac{a}{b}\right) \unknowncmd")
+    assert r"\left" not in broken_cleaned
+    assert r"\right" not in broken_cleaned
+    assert r"\frac" not in broken_cleaned
+    assert r"\unknowncmd" not in broken_cleaned
+
+
+def test_premium_pdfs_all_five_subjects_and_long_document():
+    import json
+
+    subject_docs = [
+        (
+            "Maths Formula Sheet",
+            json.dumps(
+                {
+                    "title": "CBSE Class 10 Mathematics Formula Sheet",
+                    "subject": "Mathematics",
+                    "document_type": "Formula Sheet",
+                    "overview": "Complete NCERT formulas and solved examples.",
+                    "sections": [
+                        {
+                            "heading": "1. Quadratic Equations",
+                            "blocks": [
+                                {
+                                    "type": "formula",
+                                    "name": "Quadratic Formula",
+                                    "latex": r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}",
+                                    "note": "Discriminant D = b² - 4ac",
+                                },
+                                {
+                                    "type": "table",
+                                    "caption": "Trigonometric Values",
+                                    "headers": ["Angle", "0°", "30°", "45°", "60°", "90°"],
+                                    "rows": [["sin θ", "0", "1/2", "1/√2", "√3/2", "1"]],
+                                },
+                                {
+                                    "type": "qa",
+                                    "marks": "3M",
+                                    "question": "Find roots of 3x² - 4x - 4 = 0.",
+                                    "formula": r"D = b^2 - 4ac = 64",
+                                    "answer": "x = 2 or x = -2/3.",
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ),
+        ),
+        (
+            "Chemical Reactions and Photosynthesis",
+            json.dumps(
+                {
+                    "title": "Life Processes: Photosynthesis",
+                    "subject": "Science",
+                    "document_type": "Study Notes",
+                    "sections": [
+                        {
+                            "heading": "1. Autotrophic Nutrition",
+                            "blocks": [
+                                {
+                                    "type": "definition",
+                                    "term": "Photosynthesis",
+                                    "definition": "Process by which green plants prepare glucose using sunlight.",
+                                    "example": "Takes place in chloroplasts.",
+                                },
+                                {
+                                    "type": "reaction",
+                                    "name": "Photosynthesis Equation",
+                                    "equation": r"6\text{CO}_2 + 6\text{H}_2\text{O} \xrightarrow{\text{Sunlight}} \text{C}_6\text{H}_{12}\text{O}_6 + 6\text{O}_2",
+                                    "conditions": "Sunlight & Chlorophyll",
+                                    "explanation": "Solar energy converts into chemical energy.",
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ),
+        ),
+        (
+            "Nationalism in India",
+            json.dumps(
+                {
+                    "title": "Nationalism in India",
+                    "subject": "Social Science",
+                    "document_type": "Revision Guide",
+                    "sections": [
+                        {
+                            "heading": "1. Freedom Movement Timeline",
+                            "blocks": [
+                                {
+                                    "type": "timeline",
+                                    "title": "Major Events (1919–1931)",
+                                    "events": [
+                                        {"year": "1919", "event": "Rowlatt Act & Jallianwala Bagh"},
+                                        {"year": "1930", "event": "Dandi Salt March"},
+                                    ],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ),
+        ),
+        (
+            "English Grammar Tenses",
+            json.dumps(
+                {
+                    "title": "Tenses & Reported Speech",
+                    "subject": "English",
+                    "document_type": "Study Notes",
+                    "sections": [
+                        {
+                            "heading": "1. Present Perfect Tense",
+                            "blocks": [
+                                {
+                                    "type": "grammar",
+                                    "rule": "Use has/have + V3 for completed actions linked to present.",
+                                    "structure": "Subject + has/have + Past Participle (V3)",
+                                    "examples": ["She has finished her homework."],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ),
+        ),
+        (
+            "Hindi Grammar Alankar",
+            json.dumps(
+                {
+                    "title": "हिंदी व्याकरण — अलंकार",
+                    "subject": "Hindi",
+                    "document_type": "Study Notes",
+                    "overview": "काव्य की शोभा बढ़ाने वाले तत्व अलंकार कहलाते हैं।",
+                    "sections": [
+                        {
+                            "heading": "1. अनुप्रास अलंकार",
+                            "blocks": [
+                                {
+                                    "type": "grammar",
+                                    "rule": "जहाँ एक ही वर्ण की आवृत्ति बार-बार हो, वहाँ अनुप्रास अलंकार होता है।",
+                                    "examples": ["तरनि तनूजा तट तमाल तरुवर बहु छाए।"],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ),
+        ),
+    ]
+
+    for topic, content in subject_docs:
+        pdf_bytes, filename = build_study_pdf(topic, content)
+        assert pdf_bytes.startswith(b"%PDF-")
+        assert filename.endswith(".pdf")
+        assert len(pdf_bytes) > 5000
+
+    # Long multi-page document stress test (14 sections with formulas)
+    long_sections = [
+        {
+            "heading": f"{i}. Chapter {i} Key Formula",
+            "blocks": [
+                {"type": "formula", "name": f"Identity {i}", "latex": rf"a_{i}^2 + b_{i}^2 = c_{i}^2"},
+                {"type": "bullets", "items": [f"Point {j} for chapter {i} explanation." for j in range(1, 5)]},
+            ],
+        }
+        for i in range(1, 15)
+    ]
+    long_pdf, _ = build_study_pdf(
+        "Complete Class 10 Long Revision Guide",
+        json.dumps({"title": "Complete Class 10 Long Revision Guide", "subject": "Mathematics", "sections": long_sections}),
+    )
+    assert long_pdf.startswith(b"%PDF-")
+    assert len(long_pdf) > 20000

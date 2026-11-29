@@ -126,11 +126,18 @@ def _call_gemini(
     parts: list[dict[str, Any]],
     api_key: str,
     use_search: bool = False,
+    json_mode: bool = False,
 ) -> str:
-    """Call Gemini Flash models with fallback (optionally with Google Search grounding)."""
+    """Call Gemini Flash models with fallback (optionally with Google Search or JSON output)."""
     payload: dict[str, Any] = {"contents": [{"parts": parts}]}
     if use_search:
         payload["tools"] = [{"google_search": {}}]
+    if json_mode:
+        payload["generationConfig"] = {
+            "responseMimeType": "application/json",
+            "temperature": 0.2,
+            "maxOutputTokens": 8192,
+        }
 
     last_exc: Exception | None = None
     for model_name in ("gemini-2.5-flash", "gemini-flash-lite-latest"):
@@ -358,21 +365,72 @@ def generate_study_image(prompt: str, settings: CoachSettings) -> tuple[bytes, s
 
 
 def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]:
-    """Generate comprehensive CBSE Class 10 notes/content for a topic and render a PDF."""
+    """Generate structured CBSE Class 10 study content and render a premium A4 PDF."""
     from pdf_generator import build_study_pdf
+    from pdf_templates import detect_document_type, detect_subject
 
     clean_topic = (topic or "").strip()
     if not clean_topic:
         raise ValueError("PDF topic cannot be empty.")
 
-    prompt = (
-        f"Create a clean, formal CBSE Class 10 study document on '{clean_topic}'. "
-        "Do NOT include chat greetings or sign-offs (no 'Hey there!', no 'Hope this helps!', "
-        "no 'Let me know'). Use clear chapter/section headings, key definitions, formulas, "
-        "bullet-point explanations, 2 important board exam questions with brief answers, and an Examiner Tip."
+    subject_hint = detect_subject(clean_topic)
+    doc_type_hint = detect_document_type(clean_topic)
+
+    structured_prompt = (
+        f"Create a comprehensive, publication-quality CBSE Class 10 (2026-27 NCERT syllabus) "
+        f"{doc_type_hint} on '{clean_topic}' (Subject: {subject_hint}).\n"
+        "Return ONLY valid JSON matching this schema (no markdown fences, no chat greetings or sign-offs):\n"
+        "{\n"
+        '  "title": "Clean Professional Title",\n'
+        '  "subject": "Mathematics | Science | Social Science | English | Hindi",\n'
+        '  "document_type": "Formula Sheet | Study Notes | Revision Guide | Question Bank",\n'
+        '  "overview": "1-2 crisp academic overview sentences.",\n'
+        '  "sections": [\n'
+        "    {\n"
+        '      "heading": "1. Section Title",\n'
+        '      "blocks": [\n'
+        '        {"type": "definition", "term": "...", "definition": "...", "example": "..."},\n'
+        '        {"type": "formula", "name": "Formula Name", "latex": "x = \\\\frac{-b \\\\pm \\\\sqrt{b^2 - 4ac}}{2a}", "note": "Variable meanings"},\n'
+        '        {"type": "reaction", "name": "Reaction Name", "equation": "6CO_2 + 6H_2O \\\\rightarrow C_6H_{12}O_6 + 6O_2", "conditions": "Sunlight, Chlorophyll", "explanation": "..."},\n'
+        '        {"type": "table", "caption": "...", "headers": ["Col1", "Col2"], "rows": [["a", "b"]]},\n'
+        '        {"type": "timeline", "title": "...", "events": [{"year": "1919", "event": "..."}]},\n'
+        '        {"type": "grammar", "rule": "...", "structure": "...", "examples": ["..."]},\n'
+        '        {"type": "bullets", "items": ["..."]},\n'
+        '        {"type": "qa", "marks": "3M", "question": "...", "formula": "", "answer": "..."},\n'
+        '        {"type": "exam_tip", "title": "Examiner Tip", "content": "..."}\n'
+        "      ]\n"
+        "    }\n"
+        "  ]\n"
+        "}\n"
+        "Subject rules:\n"
+        "- Mathematics: use 'formula' blocks with valid LaTeX (use \\frac, \\sqrt, \\pm, ^2, subscripts, no \\left/\\right), tables for trig values, and 2 solved 'qa' examples.\n"
+        "- Science: use 'definition', 'reaction' (chemical equations), 'bullets', and 'qa' blocks.\n"
+        "- Social Science: use 'timeline', 'table' (comparisons), 'bullets', and 'qa' blocks.\n"
+        "- English/Hindi: use 'grammar' rules, 'bullets', and 'qa' examples; write Hindi content in Devanagari Unicode if Hindi is requested.\n"
+        "Keep every equation mathematically accurate and complete."
     )
-    body_text = ask_study_coach_api(prompt, settings)
-    return build_study_pdf(clean_topic, body_text)
+
+    raw_doc = ""
+    for api_key in _gemini_keys(settings):
+        try:
+            raw_doc = _call_gemini([{"text": structured_prompt}], api_key, json_mode=True)
+            if raw_doc:
+                break
+        except Exception:
+            logger.warning("Structured JSON Gemini PDF call failed; trying next provider.", exc_info=True)
+
+    if not raw_doc and settings.nvidia_api_key:
+        raw_doc = _call_nvidia(structured_prompt, settings.nvidia_api_key)
+
+    if not raw_doc:
+        raw_doc = ask_study_coach_api(
+            f"Create formal, complete CBSE Class 10 study material on '{clean_topic}' "
+            "with clear headings, formulas, tables, solved examples, and an Examiner Tip. "
+            "Do not include chat greetings.",
+            settings,
+        )
+
+    return build_study_pdf(clean_topic, raw_doc)
 
 
 def _strip_slash_and_mention(user_text: str) -> str:
