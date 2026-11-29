@@ -206,18 +206,26 @@ def detect_document_type(topic: str, explicit: str = "") -> str:
 
 
 def clean_inline_prose(text: str) -> str:
-    """Clean inline markdown & $...$ math inside normal paragraph/bullet text."""
+    """Clean inline markdown, HTML breaks, and $...$ math inside prose text."""
     out = (text or "").strip()
     if not out:
         return ""
+    out = re.sub(r"<br\s*/?>", "\n", out, flags=re.IGNORECASE)
     out = re.sub(r"\$\$([^$]+)\$\$", lambda m: latex_to_clean_unicode(m.group(1)), out)
     out = re.sub(r"\$([^$\n]+)\$", lambda m: latex_to_clean_unicode(m.group(1)), out)
     if "\\" in out:
         out = latex_to_clean_unicode(out)
+    out = re.sub(r"\b([A-Za-z])_n\b", r"\1ₙ", out)
+    out = out.replace("^{2}", "²").replace("^2", "²")
+    out = out.replace("^{3}", "³").replace("^3", "³")
+    out = re.sub(r"\^\s*°", "°", out)
     out = re.sub(r"\*+([^*\n]+)\*+", r"\1", out)
+    out = out.replace("*", "")
     out = re.sub(r"`([^`\n]+)`", r"\1", out)
+    out = out.replace("`", "")
     out = re.sub(r"(?<![\w/])_([^_\n]+)_(?![\w/])", r"\1", out)
-    return re.sub(r"[ \t]{2,}", " ", out).strip()
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    return "\n".join(line.strip() for line in out.splitlines()).strip()
 
 
 def _strip_code_fences(raw: str) -> str:
@@ -226,6 +234,76 @@ def _strip_code_fences(raw: str) -> str:
         s = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", s)
         s = re.sub(r"\s*```$", "", s)
     return s.strip()
+
+
+def _repair_truncated_json_doc(candidate: str) -> dict[str, Any] | None:
+    """Recover complete metadata and sections when LLM JSON output is truncated."""
+    fixed = re.sub(r'\\(?!["\\/bfnrtu])', r"\\\\", candidate)
+    decoder = json.JSONDecoder()
+
+    def _extract_str(field: str) -> str:
+        m = re.search(rf'"{field}"\s*:\s*"((?:[^"\\]|\\.)*)"', fixed)
+        if not m:
+            return ""
+        try:
+            return str(json.loads(f'"{m.group(1)}"'))
+        except Exception:
+            return m.group(1)
+
+    sections: list[dict[str, Any]] = []
+    sec_pos = fixed.find('"sections"')
+    if sec_pos != -1:
+        arr_start = fixed.find("[", sec_pos)
+        pos = arr_start + 1 if arr_start != -1 else -1
+        while pos != -1 and pos < len(fixed):
+            next_brace = fixed.find("{", pos)
+            if next_brace == -1:
+                break
+            try:
+                obj, end_idx = decoder.raw_decode(fixed, next_brace)
+                if isinstance(obj, dict) and ("heading" in obj or "blocks" in obj or "type" in obj):
+                    sections.append(obj)
+                pos = end_idx
+            except json.JSONDecodeError:
+                # Try recovering complete blocks inside a truncated final section
+                rem = fixed[next_brace:]
+                blk_pos = rem.find('"blocks"')
+                if blk_pos != -1:
+                    h_m = re.search(r'"heading"\s*:\s*"((?:[^"\\]|\\.)*)"', rem[:blk_pos])
+                    b_start = rem.find("[", blk_pos)
+                    partial_blocks: list[dict[str, Any]] = []
+                    b_cursor = b_start + 1 if b_start != -1 else -1
+                    while b_cursor != -1 and b_cursor < len(rem):
+                        nb = rem.find("{", b_cursor)
+                        if nb == -1:
+                            break
+                        try:
+                            b_obj, b_end = decoder.raw_decode(rem, nb)
+                            if isinstance(b_obj, dict) and "type" in b_obj:
+                                partial_blocks.append(b_obj)
+                            b_cursor = b_end
+                        except json.JSONDecodeError:
+                            break
+                    if partial_blocks:
+                        sections.append(
+                            {
+                                "heading": h_m.group(1) if h_m else "Continued",
+                                "blocks": partial_blocks,
+                            }
+                        )
+                break
+
+    if not sections:
+        return None
+
+    return {
+        "title": _extract_str("title"),
+        "subject": _extract_str("subject"),
+        "document_type": _extract_str("document_type"),
+        "overview": _extract_str("overview") or _extract_str("intro"),
+        "sections": sections,
+        "examTip": _extract_str("examTip"),
+    }
 
 
 def _try_parse_json_doc(raw: str) -> dict[str, Any] | None:
@@ -239,7 +317,7 @@ def _try_parse_json_doc(raw: str) -> dict[str, Any] | None:
                 return data
         except json.JSONDecodeError:
             continue
-    return None
+    return _repair_truncated_json_doc(candidate)
 
 
 def _block_from_dict(item: dict[str, Any]) -> ContentBlock | None:
@@ -344,24 +422,45 @@ def _parse_json_to_study_doc(topic: str, data: dict[str, Any]) -> StudyDocument:
 
 
 def _looks_like_formula_line(line: str) -> tuple[str, str] | None:
-    """Detect standalone formula lines (e.g. 'Quadratic Formula: x = ...' or 'D = b^2 - 4ac')."""
-    stripped = line.strip().lstrip("-• ").strip()
-    if not stripped or len(stripped) > 130:
+    """Detect standalone formula lines (never prose sentences or solved examples)."""
+    stripped = line.strip()
+    stripped = re.sub(r"^[•*\-]+\s*", "", stripped).strip()
+    if not stripped or len(stripped) > 105:
         return None
+    if "?" in stripped or re.match(
+        r"^(?:solved\s+example|example|question|find|given|so|and|where|note)\b",
+        stripped,
+        re.IGNORECASE,
+    ):
+        return None
+
     if re.search(r"\\(?:frac|sqrt|pm|times|cdot|alpha|beta|theta|pi|Sigma|rightarrow|xrightarrow)", stripped):
         if ":" in stripped and stripped.index(":") < 42:
             name, expr = stripped.split(":", 1)
-            return clean_inline_prose(name), expr.strip()
-        return "Formula", stripped
+            return clean_inline_prose(name), expr.strip(" `*")
+        return "Formula", stripped.strip(" `*")
 
     if "=" in stripped and not stripped.endswith("."):
         if ":" in stripped and stripped.index(":") < 42:
             name, expr = stripped.split(":", 1)
-            if "=" in expr:
-                return clean_inline_prose(name), expr.strip()
-        elif re.match(r"^[A-Za-z0-9_()\s]+\s*=\s*.+$", stripped) and len(stripped.split()) <= 12:
-            return "Formula", stripped
+            clean_expr = expr.strip(" `*")
+            if "=" in clean_expr and len(clean_expr) <= 80:
+                return clean_inline_prose(name), clean_expr
+        else:
+            clean_line = clean_inline_prose(stripped)
+            if re.match(r"^[A-Za-z0-9_()\s]+\s*=\s*.+$", clean_line) and len(clean_line.split()) <= 10:
+                return "Formula", clean_line
     return None
+
+
+def _clean_document_title(topic: str, subject: str, doc_type: str) -> str:
+    raw = clean_inline_prose(topic)
+    if not raw:
+        return f"CBSE Class 10 {subject} {doc_type}".strip()
+    # If topic looks like an informal prompt with typos (e.g. 'make a all formula in the my taex book'), tidy it
+    if re.search(r"\b(make|create|taex|textbook|in\s+the\s+my)\b", raw, re.IGNORECASE):
+        return f"CBSE Class 10 {subject} — {doc_type}".strip()
+    return raw
 
 
 def _parse_markdown_to_study_doc(topic: str, raw_text: str) -> StudyDocument:
@@ -420,6 +519,10 @@ def _parse_markdown_to_study_doc(topic: str, raw_text: str) -> StudyDocument:
             heading_text = clean_inline_prose(
                 (h_match.group(1) if h_match else star_heading.group(1) if star_heading else num_heading.group(1))
             )
+            # Skip redundant top banner heading (e.g. 'CBSE Class 10 Maths Formulas (2026-27 NCERT Syllabus)')
+            if not sections and not current_section.blocks and re.search(r"cbse\s+class\s+10", heading_text, re.IGNORECASE):
+                idx += 1
+                continue
             if current_section.blocks:
                 sections.append(current_section)
             current_section = StudySection(heading=heading_text)
@@ -467,7 +570,7 @@ def _parse_markdown_to_study_doc(topic: str, raw_text: str) -> StudyDocument:
     if current_section.blocks:
         sections.append(current_section)
 
-    clean_title = clean_inline_prose(topic) or "Study Notes"
+    clean_title = _clean_document_title(topic, subject, doc_type)
     return StudyDocument(
         title=clean_title,
         subject=subject,
@@ -484,4 +587,10 @@ def parse_study_document(topic: str, raw_content: str) -> StudyDocument:
         doc = _parse_json_to_study_doc(topic, data)
         if doc.sections:
             return doc
+
+    stripped = _strip_code_fences(raw_content)
+    if stripped.startswith("{"):
+        from coach_formatter import format_coach_reply
+
+        return _parse_markdown_to_study_doc(topic, format_coach_reply(stripped))
     return _parse_markdown_to_study_doc(topic, raw_content)

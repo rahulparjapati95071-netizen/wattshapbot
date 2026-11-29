@@ -45,7 +45,8 @@ _MPL_TTF_DIR = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
 def make_pdf_filename(topic: str, doc_type: str = "") -> str:
     """Build a safe downloadable PDF filename from a topic string."""
     slug = re.sub(r"[^a-zA-Z0-9]+", "_", (topic or "Study_Notes")).strip("_")
-    slug = slug[:44] or "Study_Notes"
+    slug = re.sub(r"^(?:CBSE_Class_?10_)+", "", slug, flags=re.IGNORECASE)
+    slug = slug[:44].strip("_") or "Study_Notes"
     return f"CBSE_Class10_{slug}.pdf"
 
 
@@ -235,9 +236,9 @@ def _draw_styled_card(
     pdf.rect(MARGIN_LR, start_y, 2.4, needed_h, style="F")
 
     # Render actual content over the card
-    pdf.set_xy(inner_x, start_y + 3.0)
+    pdf.set_xy(inner_x, start_y + 2.8)
     render_fn(pdf, inner_x, inner_w)
-    pdf.set_y(start_y + needed_h + 3.2)
+    pdf.set_y(start_y + needed_h + 2.4)
 
 
 def _render_formula_card(pdf: _PremiumCoachPDF, block: FormulaBlock, accent: tuple[int, int, int] = PALETTE.royal_blue) -> None:
@@ -446,6 +447,7 @@ def _render_table_block(pdf: _PremiumCoachPDF, block: TableBlock) -> None:
     pdf.set_x(MARGIN_LR)
     pdf.set_font("Sans", "", 9.2)
     pdf.set_text_color(*PALETTE.text)
+    pdf.set_fill_color(*PALETTE.white)
     pdf.set_draw_color(*PALETTE.border)
     headings_style = FontFace(emphasis="BOLD", color=PALETTE.white, fill_color=PALETTE.navy)
 

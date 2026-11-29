@@ -458,6 +458,33 @@ def test_latex_math_renderer_and_sanitization():
     assert r"\frac" not in broken_cleaned
     assert r"\unknowncmd" not in broken_cleaned
 
+    trig_clean = latex_to_clean_unicode(r"\sin^2\theta + \cos^2\theta = 1, 30^\circ, \frac{1}{2}")
+    assert "sin²θ + cos²θ = 1" in trig_clean
+    assert "30°" in trig_clean
+    assert "0^°" not in trig_clean
+    assert "1/2" in trig_clean
+
+    san_text = sanitize_latex(r"\text{Unique solution}")
+    assert r"\mathrm{Unique\ solution}" in san_text
+
+    # Prose-heavy equations must stay spaced Unicode rather than getting mashed in mathtext
+    prose_eq = render_latex_to_png("Area of sector = (θ / 360°) × πr²")
+    assert prose_eq.png_bytes is None
+    assert "Area of sector = (θ / 360°) × πr²" == prose_eq.fallback_unicode
+
+    # Truncated JSON recovery must never dump raw JSON braces into the PDF
+    from pdf_templates import parse_study_document
+
+    truncated_json = (
+        '{"title": "Maths Formula Sheet", "subject": "Mathematics", "sections": ['
+        '{"heading": "1. Real Numbers", "blocks": [{"type": "formula", "name": "HCF x LCM", "latex": "a \\\\times b = HCF \\\\times LCM"}]}, '
+        '{"heading": "2. Polynomials", "blocks": [{"type": "definition", "term": "Zero"'
+    )
+    recovered_doc = parse_study_document("make a all formula in the my taex book", truncated_json)
+    assert recovered_doc.title == "Maths Formula Sheet"
+    assert len(recovered_doc.sections) == 1
+    assert recovered_doc.sections[0].heading == "1. Real Numbers"
+
 
 def test_premium_pdfs_all_five_subjects_and_long_document():
     import json

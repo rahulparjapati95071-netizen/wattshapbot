@@ -377,11 +377,11 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
     doc_type_hint = detect_document_type(clean_topic)
 
     structured_prompt = (
-        f"Create a comprehensive, publication-quality CBSE Class 10 (2026-27 NCERT syllabus) "
+        f"Create a concise, complete, publication-quality CBSE Class 10 (2026-27 NCERT syllabus) "
         f"{doc_type_hint} on '{clean_topic}' (Subject: {subject_hint}).\n"
-        "Return ONLY valid JSON matching this schema (no markdown fences, no chat greetings or sign-offs):\n"
+        "Return ONLY valid JSON matching this schema (no markdown fences, no chat greetings, keep fields concise so JSON completes without truncation):\n"
         "{\n"
-        '  "title": "Clean Professional Title",\n'
+        '  "title": "Clean Formal Title (e.g. CBSE Class 10 Mathematics - Complete Formula Sheet)",\n'
         '  "subject": "Mathematics | Science | Social Science | English | Hindi",\n'
         '  "document_type": "Formula Sheet | Study Notes | Revision Guide | Question Bank",\n'
         '  "overview": "1-2 crisp academic overview sentences.",\n'
@@ -390,8 +390,8 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
         '      "heading": "1. Section Title",\n'
         '      "blocks": [\n'
         '        {"type": "definition", "term": "...", "definition": "...", "example": "..."},\n'
-        '        {"type": "formula", "name": "Formula Name", "latex": "x = \\\\frac{-b \\\\pm \\\\sqrt{b^2 - 4ac}}{2a}", "note": "Variable meanings"},\n'
-        '        {"type": "reaction", "name": "Reaction Name", "equation": "6CO_2 + 6H_2O \\\\rightarrow C_6H_{12}O_6 + 6O_2", "conditions": "Sunlight, Chlorophyll", "explanation": "..."},\n'
+        '        {"type": "formula", "name": "Formula Name", "latex": "x = \\\\frac{-b \\\\pm \\\\sqrt{b^2 - 4ac}}{2a}", "note": "Short variable key"},\n'
+        '        {"type": "reaction", "name": "Reaction Name", "equation": "6\\\\mathrm{CO}_2 + 6\\\\mathrm{H}_2\\\\mathrm{O} \\\\rightarrow \\\\mathrm{C}_6\\\\mathrm{H}_{12}\\\\mathrm{O}_6 + 6\\\\mathrm{O}_2", "conditions": "Sunlight, Chlorophyll", "explanation": "..."},\n'
         '        {"type": "table", "caption": "...", "headers": ["Col1", "Col2"], "rows": [["a", "b"]]},\n'
         '        {"type": "timeline", "title": "...", "events": [{"year": "1919", "event": "..."}]},\n'
         '        {"type": "grammar", "rule": "...", "structure": "...", "examples": ["..."]},\n'
@@ -402,12 +402,14 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
         "    }\n"
         "  ]\n"
         "}\n"
-        "Subject rules:\n"
-        "- Mathematics: use 'formula' blocks with valid LaTeX (use \\frac, \\sqrt, \\pm, ^2, subscripts, no \\left/\\right), tables for trig values, and 2 solved 'qa' examples.\n"
-        "- Science: use 'definition', 'reaction' (chemical equations), 'bullets', and 'qa' blocks.\n"
-        "- Social Science: use 'timeline', 'table' (comparisons), 'bullets', and 'qa' blocks.\n"
-        "- English/Hindi: use 'grammar' rules, 'bullets', and 'qa' examples; write Hindi content in Devanagari Unicode if Hindi is requested.\n"
-        "Keep every equation mathematically accurate and complete."
+        "Strict rules:\n"
+        "- In 'latex' fields, put ONLY pure math expressions (NO English prose like 'To find roots'); put labels in 'name'.\n"
+        "- Never use \\left, \\right, or HTML tags like <br>. Always double-escape LaTeX backslashes in JSON.\n"
+        "- Mathematics: cover all key NCERT chapters concisely with 'formula' blocks (use \\frac, \\sqrt, \\pm, ^2, subscripts), a trig/mensuration 'table', and 2 solved 'qa' examples.\n"
+        "- Science: use 'definition', 'reaction', 'bullets', and 'qa' blocks.\n"
+        "- Social Science: use 'timeline', 'table', 'bullets', and 'qa' blocks.\n"
+        "- English/Hindi: use 'grammar', 'bullets', and 'qa' blocks (use Devanagari Unicode for Hindi).\n"
+        "Keep every equation mathematically accurate and JSON compact."
     )
 
     raw_doc = ""
