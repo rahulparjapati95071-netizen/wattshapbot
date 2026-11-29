@@ -366,8 +366,9 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
         raise ValueError("PDF topic cannot be empty.")
 
     prompt = (
-        f"Create comprehensive, well-structured CBSE Class 10 study notes / guide on '{clean_topic}'. "
-        "Include clear section headings, key definitions, formulas or equations if applicable, "
+        f"Create a clean, formal CBSE Class 10 study document on '{clean_topic}'. "
+        "Do NOT include chat greetings or sign-offs (no 'Hey there!', no 'Hope this helps!', "
+        "no 'Let me know'). Use clear chapter/section headings, key definitions, formulas, "
         "bullet-point explanations, 2 important board exam questions with brief answers, and an Examiner Tip."
     )
     body_text = ask_study_coach_api(prompt, settings)
@@ -398,13 +399,16 @@ def extract_pdf_topic(user_text: str) -> str | None:
         return normalized[4:].strip()
 
     match = re.match(
-        r"^(?:please\s+)?(?:make|create|generate|prepare|give|build|export)\s+(?:a\s+)?pdf"
-        r"(?:\s+(?:file|notes|document))?\s*(?:of|on|for|about)?\s*(.+)$",
+        r"^(?:please\s+)?(?:make|create|generate|prepare|give|build|export)\s+(?:an?\s+)?"
+        r"(?:(.*?)\s+)?pdf(?:\s+(?:file|notes|document))?(?:\s+(?:of|on|for|about))?\s*(.*)$",
         raw,
         re.IGNORECASE,
     )
     if match:
-        return match.group(1).strip(" .:-")
+        prefix = (match.group(1) or "").strip(" .:-")
+        suffix = (match.group(2) or "").strip(" .:-")
+        combined = " ".join(part for part in (prefix, suffix) if part).strip()
+        return combined or ""
     return None
 
 

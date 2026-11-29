@@ -353,13 +353,21 @@ def test_dotenv_loading_and_polling_updates(tmp_path, monkeypatch):
 def test_pdf_generation_and_intent_extractors():
     pdf_bytes, filename = build_study_pdf(
         "Photosynthesis (2026–27)",
-        "*Definition*\n6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂ 🌱\n\n• Sunlight is trapped by chlorophyll.",
+        "*Definition*\n"
+        "**Subheading**\n"
+        "6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂ 🌱\n"
+        "Zeros: α + β = -b/a, Σfx / Σf, x̄, aₙ, Radius ⊥ Tangent\n\n"
+        "| Angle | 0° | 30° |\n"
+        "| :--- | :--- | :--- |\n"
+        "| sin θ | 0 | 1/2 |\n\n"
+        "• Sunlight is trapped by chlorophyll.",
     )
     assert pdf_bytes.startswith(b"%PDF-")
     assert filename == "CBSE_Class10_Photosynthesis_2026_27.pdf"
 
     assert extract_pdf_topic("/pdf Photosynthesis") == "Photosynthesis"
     assert extract_pdf_topic("make a pdf of Quadratic Equations") == "Quadratic Equations"
+    assert extract_pdf_topic("make a all formula sheet pdf of math in english") == "all formula sheet math in english"
     assert extract_pdf_topic("/pdf") == ""
     assert extract_pdf_topic("What is photosynthesis?") is None
 
