@@ -6,12 +6,13 @@ from datetime import datetime
 import hashlib
 import hmac
 import json
+import os
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
 from app import app
-from coach_client import CoachSettings, route_user_text
+from coach_client import CoachSettings, load_dotenv_if_present, route_user_text
 from coach_formatter import (
     IST,
     days_until_board_exam,
@@ -22,6 +23,7 @@ from coach_formatter import (
 from daily_push import main as daily_push_main
 from telegram_bot import (
     extract_telegram_event,
+    fetch_and_handle_updates,
     handle_telegram_event,
     whatsapp_md_to_telegram_html,
 )
@@ -204,17 +206,22 @@ def test_daily_push_dry_run_and_send(monkeypatch, capsys):
 
 
 def test_telegram_html_and_slash_commands():
-    rendered = whatsapp_md_to_telegram_html("*Title* <test> `V = IR` & 2*3")
+    rendered = whatsapp_md_to_telegram_html(
+        "*Title* <test> `V = IR` & 2*3 _Explain Ohm's Law_ cbse_class10_coach_bot"
+    )
     assert "<b>Title</b>" in rendered
     assert "&lt;test&gt;" in rendered
     assert "<code>V = IR</code>" in rendered
     assert "2*3" in rendered
+    assert "<i>Explain Ohm&#x27;s Law</i>" in rendered
+    assert "cbse_class10_coach_bot" in rendered
 
     settings = CoachSettings(
         api_base="https://example.com/api",
         web_app_url="https://cbse-ai-study-coach-cbqj.vercel.app",
     )
     assert "CBSE Class 10 AI Study Coach" in route_user_text("/start@cbse_bot", settings)
+    assert "/notes Quadratic Equations" in route_user_text("/notes@cbse_bot", settings)
 
     with patch("coach_client.ask_study_coach_api", return_value="Mocked PYQ") as mock_ask:
         assert route_user_text("/pyq@cbse_bot Light", settings) == "Mocked PYQ"
@@ -291,3 +298,32 @@ def test_telegram_handle_event_and_daily_push(monkeypatch):
     ):
         assert daily_push_main(["--send", "--channel", "telegram"]) == 0
         mock_daily_tg.assert_called_once()
+
+
+def test_dotenv_loading_and_polling_updates(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text('CUSTOM_A="val_a"\nCUSTOM_B=val_b\n', encoding="utf-8")
+    monkeypatch.setenv("CUSTOM_A", "keep_existing")
+    monkeypatch.delenv("CUSTOM_B", raising=False)
+
+    load_dotenv_if_present(env_file)
+    assert os.environ["CUSTOM_A"] == "keep_existing"
+    assert os.environ["CUSTOM_B"] == "val_b"
+
+    fake_resp = Mock()
+    fake_resp.json.return_value = {
+        "ok": True,
+        "result": [
+            {"update_id": 41, "message": {"chat": {"id": 555}, "text": "/start"}},
+        ],
+    }
+    fake_resp.raise_for_status.return_value = None
+
+    with (
+        patch("telegram_bot.requests.get", return_value=fake_resp) as mock_get,
+        patch("telegram_bot.handle_telegram_event") as mock_handle,
+    ):
+        next_offset = fetch_and_handle_updates("bot_tok", offset=40, timeout=10)
+        assert next_offset == 42
+        mock_get.assert_called_once()
+        mock_handle.assert_called_once()

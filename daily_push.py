@@ -6,7 +6,7 @@ import argparse
 import os
 import sys
 
-from coach_client import CoachSettings, ask_study_coach_api
+from coach_client import CoachSettings, ask_study_coach_api, load_dotenv_if_present
 from coach_formatter import days_until_board_exam
 from telegram_bot import build_telegram_inline_keyboard, send_telegram_message
 from whatsapp_cloud import send_template_message, send_text_message
@@ -85,6 +85,7 @@ def _send_whatsapp(message: str) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     """Generate and optionally send the scheduled Class 10 Board booster."""
+    load_dotenv_if_present()
     args = parse_args(argv)
     settings = CoachSettings.from_env()
     message = build_daily_pyq_message(settings)

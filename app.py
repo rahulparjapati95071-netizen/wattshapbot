@@ -14,6 +14,7 @@ from coach_client import (
     CoachSettings,
     build_menu_text,
     inspect_homework_image,
+    load_dotenv_if_present,
     route_user_text,
 )
 from coach_formatter import days_until_board_exam
@@ -37,6 +38,7 @@ logger = logging.getLogger("study_coach_bot")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Auto-register Telegram webhook on Render startup when token and base URL exist."""
+    load_dotenv_if_present()
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     base_url = (
         os.environ.get("TELEGRAM_WEBHOOK_BASE_URL")

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import html
+import logging
 import os
 import re
+import time
 from typing import Any
 
 import requests
@@ -14,13 +16,37 @@ from coach_client import (
     CoachSettings,
     build_menu_text,
     inspect_homework_image,
+    load_dotenv_if_present,
     route_user_text,
 )
 from coach_formatter import split_whatsapp_message
 
+logger = logging.getLogger("study_coach_bot.telegram")
+
 TELEGRAM_API_BASE = "https://api.telegram.org"
 REQUEST_TIMEOUT_SECONDS = 25
+POLL_TIMEOUT_SECONDS = 30
 TELEGRAM_CHUNK_LIMIT = 3900
+
+BOT_COMMANDS = [
+    {"command": "start", "description": "Open Study Coach Menu & Board Countdown"},
+    {"command": "pyq", "description": "Repeated CBSE Class 10 Board PYQ"},
+    {"command": "quiz", "description": "Quick Section-A MCQ practice"},
+    {"command": "notes", "description": "High-yield notes (e.g. /notes Electricity)"},
+    {"command": "plan", "description": "Today's Class 10 revision target"},
+    {"command": "app", "description": "Links to Notes, Visual & Test Studios"},
+    {"command": "id", "description": "Show your Telegram Chat ID for daily push"},
+]
+
+BOT_DESCRIPTION = (
+    "24/7 CBSE Class 10 AI Study Coach (2026-27 Boards). Ask any Maths, Science, SST, "
+    "English, Hindi or IT doubt, practice repeated Board PYQs (/pyq), MCQs (/quiz), "
+    "rapid revision notes (/notes), or send a homework photo."
+)
+
+BOT_SHORT_DESCRIPTION = (
+    "24/7 CBSE Class 10 AI Study Coach — NCERT doubts, Board PYQs, MCQs, notes & homework help."
+)
 
 
 @dataclass(frozen=True)
@@ -40,10 +66,11 @@ def _api_url(bot_token: str, method: str) -> str:
 
 
 def whatsapp_md_to_telegram_html(text: str) -> str:
-    """Safely convert *bold* and `code` markers into Telegram HTML without entity errors."""
+    """Safely convert *bold*, _italic_, and `code` markers into Telegram HTML."""
     escaped = html.escape(text or "")
     escaped = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", escaped)
     escaped = re.sub(r"(?<!\w)\*([^*\n]+)\*(?!\w)", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"(?<![\w/])_([^_\n]+)_(?![\w/])", r"<i>\1</i>", escaped)
     return escaped
 
 
@@ -180,6 +207,25 @@ def download_telegram_file(bot_token: str, file_id: str) -> bytes:
     return data_resp.content
 
 
+def configure_telegram_profile(bot_token: str) -> None:
+    """Register Telegram slash commands, description, and short description."""
+    requests.post(
+        _api_url(bot_token, "setMyCommands"),
+        json={"commands": BOT_COMMANDS},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    ).raise_for_status()
+    requests.post(
+        _api_url(bot_token, "setMyDescription"),
+        json={"description": BOT_DESCRIPTION},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    ).raise_for_status()
+    requests.post(
+        _api_url(bot_token, "setMyShortDescription"),
+        json={"short_description": BOT_SHORT_DESCRIPTION},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    ).raise_for_status()
+
+
 def configure_telegram_webhook(
     bot_token: str,
     webhook_url: str,
@@ -196,26 +242,13 @@ def configure_telegram_webhook(
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
     resp.raise_for_status()
-
-    commands = [
-        {"command": "start", "description": "Open Study Coach Menu & Board Countdown"},
-        {"command": "pyq", "description": "Repeated CBSE Class 10 Board PYQ"},
-        {"command": "quiz", "description": "Quick Section-A MCQ practice"},
-        {"command": "notes", "description": "High-yield notes (e.g. /notes Electricity)"},
-        {"command": "plan", "description": "Today's Class 10 revision target"},
-        {"command": "app", "description": "Links to Notes, Visual & Test Studios"},
-        {"command": "id", "description": "Show your Telegram Chat ID for daily push"},
-    ]
-    requests.post(
-        _api_url(bot_token, "setMyCommands"),
-        json={"commands": commands},
-        timeout=REQUEST_TIMEOUT_SECONDS,
-    )
+    configure_telegram_profile(bot_token)
     return resp.json()
 
 
 def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) -> None:
     """Process a Telegram text, callback, or photo event and send the reply."""
+    load_dotenv_if_present()
     token = (bot_token or os.environ.get("TELEGRAM_BOT_TOKEN", "")).strip()
     if not token:
         return
@@ -252,6 +285,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
             )
             reply_markup = build_telegram_inline_keyboard(settings.web_app_url)
     except Exception:
+        logger.exception("Failed handling Telegram event for chat %s", event.chat_id)
         reply = (
             "Abhi AI server busy ya wake-up mode mein hai (30 sec baad try karein), "
             f"ya seedha web app use karein: {settings.web_app_url}/ai-coach"
@@ -288,3 +322,75 @@ def _resolve_callback(data: str, settings: CoachSettings) -> tuple[str, dict[str
         )
 
     return build_menu_text(settings.web_app_url), build_telegram_inline_keyboard(settings.web_app_url)
+
+
+def fetch_and_handle_updates(
+    bot_token: str,
+    offset: int | None = None,
+    timeout: int = POLL_TIMEOUT_SECONDS,
+) -> int | None:
+    """Fetch one batch of Telegram updates via getUpdates and return the next offset."""
+    params: dict[str, Any] = {"timeout": timeout}
+    if offset is not None:
+        params["offset"] = offset
+
+    resp = requests.get(
+        _api_url(bot_token, "getUpdates"),
+        params=params,
+        timeout=timeout + 10,
+    )
+    resp.raise_for_status()
+    updates = resp.json().get("result") or []
+
+    next_offset = offset
+    for update in updates:
+        update_id = update.get("update_id")
+        if isinstance(update_id, int):
+            next_offset = update_id + 1
+        event = extract_telegram_event(update)
+        if event is not None:
+            handle_telegram_event(event, bot_token=bot_token)
+    return next_offset
+
+
+def run_polling(bot_token: str | None = None) -> None:
+    """Run local long-polling mode so the bot works without a public webhook URL."""
+    logging.basicConfig(level=logging.INFO)
+    load_dotenv_if_present()
+    token = (bot_token or os.environ.get("TELEGRAM_BOT_TOKEN", "")).strip()
+    if not token:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is not set in environment or .env")
+
+    # Clear webhook (if any) before polling while preserving pending student messages.
+    requests.post(
+        _api_url(token, "deleteWebhook"),
+        json={"drop_pending_updates": False},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    ).raise_for_status()
+    configure_telegram_profile(token)
+    logger.info("Telegram polling started. Press Ctrl+C to stop.")
+
+    offset: int | None = None
+    while True:
+        try:
+            offset = fetch_and_handle_updates(token, offset=offset)
+        except KeyboardInterrupt:
+            logger.info("Telegram polling stopped.")
+            break
+        except Exception:
+            logger.exception("Polling error; retrying in 3 seconds.")
+            time.sleep(3)
+
+
+if __name__ == "__main__":
+    import sys
+
+    if "--setup-profile" in sys.argv:
+        load_dotenv_if_present()
+        _tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+        if not _tok:
+            raise SystemExit("TELEGRAM_BOT_TOKEN is missing.")
+        configure_telegram_profile(_tok)
+        print("Telegram bot commands and profile configured.")
+    else:
+        run_polling()

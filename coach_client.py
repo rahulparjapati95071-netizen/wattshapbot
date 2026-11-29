@@ -1,10 +1,11 @@
-"""Client layer connecting WhatsApp commands/doubts to CBSE Class 10 AI Study Coach."""
+"""Client layer connecting Telegram/WhatsApp commands & doubts to CBSE Class 10 AI Study Coach."""
 
 from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
 import os
+from pathlib import Path
 import requests
 
 from coach_formatter import days_until_board_exam, format_coach_reply
@@ -12,6 +13,23 @@ from coach_formatter import days_until_board_exam, format_coach_reply
 DEFAULT_API_BASE = "https://cbse-ai-study-coach-4g8s.onrender.com/api"
 DEFAULT_WEB_URL = "https://cbse-ai-study-coach-cbqj.vercel.app"
 REQUEST_TIMEOUT_SECONDS = 40
+
+
+def load_dotenv_if_present(env_path: str | Path | None = None) -> None:
+    """Load key=value pairs from .env into os.environ without overwriting existing vars."""
+    path = Path(env_path) if env_path else Path(__file__).resolve().with_name(".env")
+    if not path.is_file():
+        return
+
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, value)
 
 
 @dataclass(frozen=True)
@@ -24,6 +42,7 @@ class CoachSettings:
 
     @classmethod
     def from_env(cls) -> "CoachSettings":
+        load_dotenv_if_present()
         return cls(
             api_base=os.environ.get("COACH_API_BASE", DEFAULT_API_BASE).rstrip("/"),
             web_app_url=os.environ.get("WEB_APP_URL", DEFAULT_WEB_URL).rstrip("/"),
@@ -32,12 +51,12 @@ class CoachSettings:
 
 
 def build_menu_text(web_url: str) -> str:
-    """Build the interactive WhatsApp command menu for Class 10 students."""
+    """Build the interactive command menu for Class 10 students."""
     days_left = days_until_board_exam()
     return (
         "*CBSE Class 10 AI Study Coach (2026–27)*\n"
         f"Board Exam Countdown (Feb 16, 2027): *{days_left} days left*\n\n"
-        "*WhatsApp Commands:*\n"
+        "*Commands:*\n"
         "• Seedha apna *NCERT doubt* bhejo (e.g. _Explain Ohm's Law_)\n"
         "• *pyq* — Repeated CBSE Board PYQ + solution\n"
         "• *quiz* — Quick Board MCQ practice question\n"
@@ -120,6 +139,14 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
         )
         return ask_study_coach_api(prompt, settings)
 
+    if lowered == "notes":
+        return (
+            "Kis chapter ke rapid revision notes chahiye? Aise likh kar bhejein:\n"
+            "`/notes Quadratic Equations`\n"
+            "`/notes Carbon and its Compounds`\n"
+            "`/notes Nationalism in India`"
+        )
+
     if lowered.startswith("notes "):
         topic = normalized[6:].strip()
         prompt = (
@@ -137,7 +164,7 @@ def inspect_homework_image(
     caption: str,
     settings: CoachSettings,
 ) -> str:
-    """Solve a WhatsApp homework photo via Gemini Vision if configured, else guide cleanly."""
+    """Solve a homework photo via Gemini Vision if configured, else guide cleanly."""
     if not settings.gemini_api_key:
         return (
             "Photo mila! Homework image scan karne ke liye server par `GEMINI_API_KEY` set karein, "
@@ -149,7 +176,7 @@ def inspect_homework_image(
     prompt = (
         "You are CBSE Class 10 AI Study Coach. Read the student's notebook/homework image "
         "carefully and provide an NCERT-aligned step-by-step solution, formula, and board tip "
-        "in concise plain WhatsApp text (no raw LaTeX). "
+        "in concise plain text (no raw LaTeX). "
         f"Student note: {caption or 'Solve this Class 10 question.'}"
     )
     endpoint = (

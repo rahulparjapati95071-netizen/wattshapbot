@@ -9,6 +9,13 @@ Always-live cloud bot for **[CBSE Class 10 AI Study Coach](https://cbse-ai-study
 2. Send `/newbot`, choose a display name (e.g. `CBSE Class 10 AI Study Coach`) and username ending in `bot` (e.g. `cbse_class10_coach_bot`).
 3. Copy the **`TELEGRAM_BOT_TOKEN`** `@BotFather` gives you.
 
+### Instant Local Run (No Public Server Needed)
+Add `TELEGRAM_BOT_TOKEN=...` to `.env` (already gitignored) and run:
+```bash
+python telegram_bot.py
+```
+This configures all slash commands + bot description automatically and starts local polling so you can test `t.me/cbse_class10_coach_bot` immediately.
+
 ### 2. Deploy 24/7 on Render (Free)
 1. Open [Render Dashboard](https://dashboard.render.com) -> **New +** -> **Blueprint** (or **Web Service**) -> connect `rahulparjapati95071-netizen/wattshapbot`.
 2. Add Environment Variables on Render:
