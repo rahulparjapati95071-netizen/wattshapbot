@@ -28,6 +28,9 @@ This configures all slash commands + bot description automatically and starts lo
 ## Features Available in Chat
 * Send any **Class 10 NCERT doubt** directly (Maths, Science, SST, English, Hindi, IT)
 * `/start` or `/menu` — Interactive button menu + Feb 16, 2027 Board Exam countdown
+* `/pdf <topic>` (or _"make a PDF of ..."_) — Generate & download a formatted A4 study PDF
+* `/search <query>` (or ask about latest pattern/questions) — Live Google Search grounded answers with sources
+* `/image <prompt>` (or _"create an image of ..."_) — Generate study diagrams & illustrations
 * `/pyq` or `/pyq Trigonometry` — Repeated CBSE Board PYQ + solution + marking tip
 * `/quiz` or `/quiz Electricity` — Section-A MCQ practice question
 * `/notes Quadratic Equations` — 10-min high-yield revision notes & flashcards

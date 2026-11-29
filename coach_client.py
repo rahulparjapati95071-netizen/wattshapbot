@@ -7,7 +7,9 @@ from dataclasses import dataclass
 import logging
 import os
 from pathlib import Path
+import re
 from typing import Any
+from urllib.parse import quote
 import requests
 
 from coach_formatter import days_until_board_exam, format_coach_reply
@@ -17,14 +19,25 @@ logger = logging.getLogger("study_coach_bot.client")
 DEFAULT_API_BASE = "https://cbse-ai-study-coach-4g8s.onrender.com/api"
 DEFAULT_WEB_URL = "https://cbse-ai-study-coach-cbqj.vercel.app"
 REQUEST_TIMEOUT_SECONDS = 40
+IMAGE_TIMEOUT_SECONDS = 30
+
+LIVE_WEB_SEARCH_REGEX = re.compile(
+    r"\b(latest|recent|current|update|updates|pattern|blueprint|marking\s*scheme|"
+    r"sample\s*paper|datesheet|date\s*sheet|time\s*table|timetable|syllabus|"
+    r"circular|notification|news|result|results|2026|2027|"
+    r"search\s*web|web\s*search|google\s*search|online\s*search)\b",
+    re.IGNORECASE,
+)
 
 
-def load_dotenv_if_present(env_path: str | Path | None = None) -> None:
-    """Load key=value pairs from .env into os.environ without overwriting existing vars."""
-    path = Path(env_path) if env_path else Path(__file__).resolve().with_name(".env")
+def needs_live_web_search(text: str) -> bool:
+    """Return True when the student asks for latest CBSE news, patterns, or web search."""
+    return bool(text and LIVE_WEB_SEARCH_REGEX.search(text))
+
+
+def _load_env_file(path: Path) -> None:
     if not path.is_file():
         return
-
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -36,6 +49,15 @@ def load_dotenv_if_present(env_path: str | Path | None = None) -> None:
             os.environ.setdefault(key, value)
 
 
+def load_dotenv_if_present(env_path: str | Path | None = None) -> None:
+    """Load key=value pairs from .env (and local freellmapi-keys.env if no path given)."""
+    if env_path is not None:
+        _load_env_file(Path(env_path))
+        return
+    _load_env_file(Path(__file__).resolve().with_name(".env"))
+    _load_env_file(Path.home() / "freellmapi-keys.env")
+
+
 @dataclass(frozen=True)
 class CoachSettings:
     """Runtime settings for the CBSE Class 10 AI Study Coach bridge."""
@@ -43,14 +65,25 @@ class CoachSettings:
     api_base: str
     web_app_url: str
     gemini_api_key: str = ""
+    google_backup_key: str = ""
+    nvidia_api_key: str = ""
+    freellm_api_url: str = ""
+    freellm_api_key: str = ""
 
     @classmethod
     def from_env(cls) -> "CoachSettings":
         load_dotenv_if_present()
+        primary_gemini = (
+            os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_KEY") or ""
+        ).strip()
         return cls(
             api_base=os.environ.get("COACH_API_BASE", DEFAULT_API_BASE).rstrip("/"),
             web_app_url=os.environ.get("WEB_APP_URL", DEFAULT_WEB_URL).rstrip("/"),
-            gemini_api_key=os.environ.get("GEMINI_API_KEY", "").strip(),
+            gemini_api_key=primary_gemini,
+            google_backup_key=os.environ.get("GOOGLE_KEY", "").strip(),
+            nvidia_api_key=os.environ.get("NVIDIA_KEY", "").strip(),
+            freellm_api_url=os.environ.get("FREELLM_API_URL", "").strip().rstrip("/"),
+            freellm_api_key=os.environ.get("FREELLM_API_KEY", "").strip(),
         )
 
 
@@ -65,6 +98,9 @@ def build_menu_text(web_url: str) -> str:
         "• *pyq* — Repeated CBSE Board PYQ + solution\n"
         "• *quiz* — Quick Board MCQ practice question\n"
         "• *notes <chapter>* — High-yield revision notes & flashcards\n"
+        "• *pdf <topic>* — Create & download a formatted PDF file\n"
+        "• *search <query>* — Live web search for latest pattern & questions\n"
+        "• *image <prompt>* — Create a study diagram or illustration\n"
         "• *plan* — Today's Class 10 revision target\n"
         "• *app* — Direct links to Notes, Visual & Test Studios\n"
         "• *Send a Photo* — Notebook / homework doubt scan\n\n"
@@ -86,40 +122,127 @@ def build_app_links_text(web_url: str) -> str:
     )
 
 
-def _call_gemini(parts: list[dict[str, Any]], api_key: str) -> str:
-    """Call Gemini 2.5 Flash generateContent and return plain text."""
-    endpoint = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.5-flash:generateContent?key={api_key}"
-    )
-    response = requests.post(
-        endpoint,
-        json={"contents": [{"parts": parts}]},
-        timeout=REQUEST_TIMEOUT_SECONDS,
-    )
-    response.raise_for_status()
-    candidates = response.json().get("candidates") or []
-    resp_parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
-    return "\n".join(str(p.get("text", "")) for p in resp_parts if p.get("text")).strip()
+def _call_gemini(
+    parts: list[dict[str, Any]],
+    api_key: str,
+    use_search: bool = False,
+) -> str:
+    """Call Gemini Flash models with fallback (optionally with Google Search grounding)."""
+    payload: dict[str, Any] = {"contents": [{"parts": parts}]}
+    if use_search:
+        payload["tools"] = [{"google_search": {}}]
 
-
-def ask_study_coach_api(prompt: str, settings: CoachSettings) -> str:
-    """Generate an NCERT-aligned CBSE Class 10 reply (Gemini direct or Render backend)."""
-    if settings.gemini_api_key:
-        coach_prompt = (
-            "You are CBSE Class 10 AI Study Coach (2026-27 NCERT syllabus). "
-            "Reply in clear, concise, student-friendly English (unless the student explicitly "
-            "writes in Hindi or asks for Hindi). Never return JSON or raw LaTeX; use plain "
-            "Telegram-friendly formatting (*bold* headings, bullet points, and Unicode symbols "
-            "like CO₂, H₂O, →, ², √). Include a brief Examiner Tip when helpful.\n\n"
-            f"Student request: {prompt}"
+    last_exc: Exception | None = None
+    for model_name in ("gemini-2.5-flash", "gemini-flash-lite-latest"):
+        endpoint = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model_name}:generateContent?key={api_key}"
         )
         try:
-            answer = _call_gemini([{"text": coach_prompt}], settings.gemini_api_key)
+            response = requests.post(
+                endpoint,
+                json=payload,
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            data = response.json()
+            candidates = data.get("candidates") or []
+            if not candidates:
+                continue
+
+            cand = candidates[0]
+            resp_parts = (cand.get("content") or {}).get("parts") or []
+            text = "\n".join(str(p.get("text", "")) for p in resp_parts if p.get("text")).strip()
+
+            if use_search and text:
+                chunks = ((cand.get("groundingMetadata") or {}).get("groundingChunks")) or []
+                sources: list[str] = []
+                seen_urls: set[str] = set()
+                for chunk in chunks:
+                    web = chunk.get("web") or {}
+                    uri = str(web.get("uri", "")).strip()
+                    title = str(web.get("title", "")).strip() or uri
+                    if uri and uri not in seen_urls:
+                        seen_urls.add(uri)
+                        sources.append(f"• {title}: {uri}")
+                    if len(sources) >= 3:
+                        break
+                if sources:
+                    text = f"{text}\n\n*Sources:*\n" + "\n".join(sources)
+
+            if text:
+                return text
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("Gemini model %s failed: %s", model_name, exc)
+
+    if last_exc:
+        raise last_exc
+    return ""
+
+
+def _call_nvidia(prompt: str, api_key: str) -> str:
+    """Call NVIDIA NIM chat completions as a free LLM fallback."""
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    try:
+        resp = requests.post(
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+            headers=headers,
+            json={
+                "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.3,
+                "max_tokens": 2048,
+            },
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        resp.raise_for_status()
+        msg = ((resp.json().get("choices") or [{}])[0]).get("message") or {}
+        return str(msg.get("content") or "").strip()
+    except Exception:
+        logger.warning("NVIDIA NIM fallback failed.", exc_info=True)
+    return ""
+
+
+def _gemini_keys(settings: CoachSettings) -> list[str]:
+    keys: list[str] = []
+    for k in (settings.gemini_api_key, settings.google_backup_key):
+        if k and k not in keys:
+            keys.append(k)
+    return keys
+
+
+def ask_study_coach_api(
+    prompt: str,
+    settings: CoachSettings,
+    use_search: bool = False,
+) -> str:
+    """Generate an NCERT-aligned CBSE Class 10 reply (Gemini + Search, NVIDIA, or Render)."""
+    enable_search = use_search or needs_live_web_search(prompt)
+    coach_prompt = (
+        "You are CBSE Class 10 AI Study Coach (2026-27 NCERT syllabus). "
+        "Reply in clear, concise, student-friendly English (unless the student explicitly "
+        "writes in Hindi or asks for Hindi). Never return JSON or raw LaTeX; use plain "
+        "Telegram-friendly formatting (*bold* headings, bullet points, and Unicode symbols "
+        "like CO₂, H₂O, →, ², √). Include a brief Examiner Tip when helpful.\n\n"
+        f"Student request: {prompt}"
+    )
+
+    for api_key in _gemini_keys(settings):
+        try:
+            answer = _call_gemini([{"text": coach_prompt}], api_key, use_search=enable_search)
             if answer:
                 return format_coach_reply(answer)
         except Exception:
-            logger.warning("Direct Gemini call failed; falling back to Study Coach backend.", exc_info=True)
+            logger.warning("Gemini call failed; trying next provider.", exc_info=True)
+
+    if settings.nvidia_api_key:
+        nv_answer = _call_nvidia(coach_prompt, settings.nvidia_api_key)
+        if nv_answer:
+            return format_coach_reply(nv_answer)
 
     url = f"{settings.api_base}/ai/demo-chat"
     english_prompt = (
@@ -139,13 +262,183 @@ def ask_study_coach_api(prompt: str, settings: CoachSettings) -> str:
     return format_coach_reply(str(raw_reply))
 
 
-def route_user_text(user_text: str, settings: CoachSettings) -> str:
-    """Map Telegram/WhatsApp slash commands or natural questions to Study Coach responses."""
-    raw = (user_text or "").strip()
-    normalized = raw.lstrip("/")
+def _decode_data_url_image(data_url: str) -> tuple[bytes, str] | None:
+    match = re.match(r"^data:(image/(?:png|jpeg|jpg|webp));base64,(.+)$", data_url.strip(), re.IGNORECASE | re.DOTALL)
+    if not match:
+        return None
+    mime = match.group(1).lower().replace("image/jpg", "image/jpeg")
+    return base64.b64decode(match.group(2)), mime
+
+
+def generate_study_image(prompt: str, settings: CoachSettings) -> tuple[bytes, str, str]:
+    """Generate a raster image (PNG/JPEG) via FreeLLM, Gemini, Web App Studio, or Pollinations."""
+    clean_prompt = (prompt or "").strip()
+    if not clean_prompt:
+        raise ValueError("Image prompt cannot be empty.")
+
+    # 1. Local/configured FreeLLMAPI image router
+    if settings.freellm_api_url:
+        try:
+            headers = {"Content-Type": "application/json"}
+            if settings.freellm_api_key:
+                headers["Authorization"] = f"Bearer {settings.freellm_api_key}"
+            resp = requests.post(
+                f"{settings.freellm_api_url}/images/generations",
+                headers=headers,
+                json={"prompt": clean_prompt, "model": "auto"},
+                timeout=12,
+            )
+            if resp.ok:
+                item = ((resp.json().get("data") or [{}])[0])
+                if item.get("b64_json"):
+                    return base64.b64decode(item["b64_json"]), "image/jpeg", "FreeLLM AI"
+                if item.get("url"):
+                    img_resp = requests.get(item["url"], timeout=IMAGE_TIMEOUT_SECONDS)
+                    if img_resp.ok and img_resp.content:
+                        mime = img_resp.headers.get("content-type", "image/jpeg").split(";")[0]
+                        return img_resp.content, mime, "FreeLLM AI"
+        except Exception:
+            logger.warning("FreeLLM image router unavailable; trying next provider.", exc_info=True)
+
+    # 2. Gemini native image generation models
+    for api_key in _gemini_keys(settings):
+        for model_name in ("gemini-2.5-flash-image", "gemini-3.1-flash-image"):
+            try:
+                resp = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}",
+                    json={
+                        "contents": [{"parts": [{"text": clean_prompt}]}],
+                        "generationConfig": {"responseModalities": ["IMAGE"]},
+                    },
+                    timeout=IMAGE_TIMEOUT_SECONDS,
+                )
+                if resp.ok:
+                    parts = (((resp.json().get("candidates") or [{}])[0]).get("content") or {}).get("parts") or []
+                    for p in parts:
+                        inline = p.get("inlineData") or p.get("inline_data")
+                        if inline and inline.get("data"):
+                            mime = str(inline.get("mimeType") or inline.get("mime_type") or "image/png")
+                            return base64.b64decode(inline["data"]), mime, model_name
+            except Exception:
+                logger.warning("Gemini image model %s failed.", model_name, exc_info=True)
+
+    # 3. Study Coach Web App Visual Studio endpoint (raster outputs only)
+    try:
+        resp = requests.post(
+            f"{settings.api_base}/media/image",
+            json={"prompt": clean_prompt, "tool": "ai-illustration-generator"},
+            timeout=15,
+        )
+        if resp.ok:
+            image_url = str((resp.json().get("data") or resp.json()).get("url") or "").strip()
+            decoded = _decode_data_url_image(image_url)
+            if decoded:
+                return decoded[0], decoded[1], "Study Coach Visual Studio"
+            if image_url.startswith("http"):
+                img_resp = requests.get(image_url, timeout=IMAGE_TIMEOUT_SECONDS)
+                ctype = img_resp.headers.get("content-type", "").lower()
+                if img_resp.ok and ctype.startswith("image/") and "svg" not in ctype:
+                    return img_resp.content, ctype.split(";")[0], "Study Coach Visual Studio"
+    except Exception:
+        logger.warning("Web app /media/image fallback unavailable.", exc_info=True)
+
+    # 4. Pollinations FLUX (free, works from both local PC and Render cloud)
+    enhanced = (
+        f"CBSE Class 10 educational textbook diagram or clear illustration of {clean_prompt}, "
+        "high detail, clean visual, bright readable layout"
+    )
+    poll_url = (
+        f"https://image.pollinations.ai/prompt/{quote(enhanced)}"
+        "?width=1024&height=768&nologo=true"
+    )
+    poll_resp = requests.get(poll_url, timeout=IMAGE_TIMEOUT_SECONDS)
+    poll_resp.raise_for_status()
+    mime = poll_resp.headers.get("content-type", "image/jpeg").split(";")[0]
+    return poll_resp.content, mime, "Pollinations AI"
+
+
+def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]:
+    """Generate comprehensive CBSE Class 10 notes/content for a topic and render a PDF."""
+    from pdf_generator import build_study_pdf
+
+    clean_topic = (topic or "").strip()
+    if not clean_topic:
+        raise ValueError("PDF topic cannot be empty.")
+
+    prompt = (
+        f"Create comprehensive, well-structured CBSE Class 10 study notes / guide on '{clean_topic}'. "
+        "Include clear section headings, key definitions, formulas or equations if applicable, "
+        "bullet-point explanations, 2 important board exam questions with brief answers, and an Examiner Tip."
+    )
+    body_text = ask_study_coach_api(prompt, settings)
+    return build_study_pdf(clean_topic, body_text)
+
+
+def _strip_slash_and_mention(user_text: str) -> str:
+    normalized = (user_text or "").strip().lstrip("/")
     if "@" in normalized.split(" ", 1)[0]:
         cmd_part, *rest = normalized.split(" ", 1)
         normalized = cmd_part.split("@", 1)[0] + (f" {rest[0]}" if rest else "")
+    return normalized.strip()
+
+
+def extract_pdf_topic(user_text: str) -> str | None:
+    """Return topic if user asked to create a PDF, empty string if bare /pdf, else None."""
+    raw = (user_text or "").strip()
+    if not raw:
+        return None
+    normalized = _strip_slash_and_mention(raw)
+    lowered = normalized.lower()
+
+    if raw.startswith("/") and (lowered == "pdf" or lowered.startswith("pdf ")):
+        return normalized[3:].strip()
+    if lowered == "pdf":
+        return ""
+    if lowered.startswith("pdf "):
+        return normalized[4:].strip()
+
+    match = re.match(
+        r"^(?:please\s+)?(?:make|create|generate|prepare|give|build|export)\s+(?:a\s+)?pdf"
+        r"(?:\s+(?:file|notes|document))?\s*(?:of|on|for|about)?\s*(.+)$",
+        raw,
+        re.IGNORECASE,
+    )
+    if match:
+        return match.group(1).strip(" .:-")
+    return None
+
+
+def extract_image_prompt(user_text: str) -> str | None:
+    """Return prompt if user asked to create an image/diagram, empty string if bare /image, else None."""
+    raw = (user_text or "").strip()
+    if not raw:
+        return None
+    normalized = _strip_slash_and_mention(raw)
+    lowered = normalized.lower()
+
+    if raw.startswith("/") and (lowered in {"image", "img"} or lowered.startswith(("image ", "img "))):
+        return normalized.split(" ", 1)[1].strip() if " " in normalized else ""
+    if lowered in {"image", "img"}:
+        return ""
+    if lowered.startswith(("image ", "img ")):
+        return normalized.split(" ", 1)[1].strip()
+
+    match = re.match(
+        r"^(?:please\s+)?(?:(?:create|make|generate|draw|show)\s+(?:an?\s+)?"
+        r"(?:image|picture|photo|diagram|illustration)(?:\s+(?:of|for|on|about))?\s+|"
+        r"draw\s+(?:an?\s+)?)(.+)$",
+        raw,
+        re.IGNORECASE,
+    )
+    if match:
+        return match.group(1).strip(" .:-")
+    return None
+
+
+def route_user_text(user_text: str, settings: CoachSettings) -> str:
+    """Map Telegram/WhatsApp slash commands or natural questions to Study Coach responses."""
+    raw = (user_text or "").strip()
+    normalized = _strip_slash_and_mention(raw)
     lowered = normalized.lower().strip()
 
     if not raw or lowered in {"hi", "hello", "hey", "start", "menu", "help", "?"}:
@@ -196,6 +489,21 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
             "with key formulas/definitions, 2 quick recall flashcards, and 1 board tip."
         )
         return ask_study_coach_api(prompt, settings)
+
+    if lowered in {"search", "web"}:
+        return (
+            "What do you want me to search on the web? Send a query like:\n"
+            "`/search CBSE Class 10 2026-27 latest exam pattern`\n"
+            "`/search CBSE Class 10 Science sample paper questions`"
+        )
+
+    if lowered.startswith(("search ", "web ")):
+        query = normalized.split(" ", 1)[1].strip()
+        prompt = (
+            f"Search the web for the latest, accurate CBSE Class 10 information on: '{query}'. "
+            "Highlight any latest exam pattern, competency/case-based question weightage, or recent updates."
+        )
+        return ask_study_coach_api(prompt, settings, use_search=True)
 
     return ask_study_coach_api(raw, settings)
 

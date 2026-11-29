@@ -12,7 +12,15 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 
 from app import app
-from coach_client import CoachSettings, ask_study_coach_api, load_dotenv_if_present, route_user_text
+from coach_client import (
+    CoachSettings,
+    ask_study_coach_api,
+    extract_image_prompt,
+    extract_pdf_topic,
+    load_dotenv_if_present,
+    needs_live_web_search,
+    route_user_text,
+)
 from coach_formatter import (
     IST,
     days_until_board_exam,
@@ -20,6 +28,7 @@ from coach_formatter import (
     latex_to_unicode,
     split_whatsapp_message,
 )
+from pdf_generator import build_study_pdf
 from telegram_bot import (
     extract_telegram_event,
     fetch_and_handle_updates,
@@ -339,3 +348,85 @@ def test_dotenv_loading_and_polling_updates(tmp_path, monkeypatch):
         assert next_offset == 42
         mock_get.assert_called_once()
         mock_handle.assert_called_once()
+
+
+def test_pdf_generation_and_intent_extractors():
+    pdf_bytes, filename = build_study_pdf(
+        "Photosynthesis (2026–27)",
+        "*Definition*\n6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂ 🌱\n\n• Sunlight is trapped by chlorophyll.",
+    )
+    assert pdf_bytes.startswith(b"%PDF-")
+    assert filename == "CBSE_Class10_Photosynthesis_2026_27.pdf"
+
+    assert extract_pdf_topic("/pdf Photosynthesis") == "Photosynthesis"
+    assert extract_pdf_topic("make a pdf of Quadratic Equations") == "Quadratic Equations"
+    assert extract_pdf_topic("/pdf") == ""
+    assert extract_pdf_topic("What is photosynthesis?") is None
+
+    assert extract_image_prompt("/image Human heart") == "Human heart"
+    assert extract_image_prompt("create an image of concave mirror ray diagram") == "concave mirror ray diagram"
+    assert extract_image_prompt("draw solar system") == "solar system"
+    assert extract_image_prompt("/image") == ""
+    assert extract_image_prompt("Explain Ohm's Law") is None
+
+
+def test_web_search_detection_and_grounding_sources():
+    assert needs_live_web_search("latest CBSE Class 10 2026-27 exam pattern") is True
+    assert needs_live_web_search("Explain Ohm's Law") is False
+
+    settings = CoachSettings(
+        api_base="https://example.com/api",
+        web_app_url="https://cbse-ai-study-coach-cbqj.vercel.app",
+        gemini_api_key="gem_key",
+    )
+    fake_gemini = Mock()
+    fake_gemini.raise_for_status.return_value = None
+    fake_gemini.json.return_value = {
+        "candidates": [
+            {
+                "content": {"parts": [{"text": "*CBSE 2026-27 Pattern*\n50% competency questions."}]},
+                "groundingMetadata": {
+                    "groundingChunks": [
+                        {"web": {"title": "CBSE Academic", "uri": "https://cbseacademic.nic.in"}}
+                    ]
+                },
+            }
+        ]
+    }
+    with patch("coach_client.requests.post", return_value=fake_gemini) as mock_post:
+        reply = route_user_text("/search CBSE Class 10 2026-27 exam pattern", settings)
+        assert "CBSE 2026-27 Pattern" in reply
+        assert "https://cbseacademic.nic.in" in reply
+        sent_payload = mock_post.call_args.kwargs["json"]
+        assert sent_payload["tools"] == [{"google_search": {}}]
+
+
+def test_telegram_pdf_and_image_dispatch(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot_tok")
+
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.generate_study_pdf", return_value=(b"%PDF-1.4", "notes.pdf")) as mock_pdf,
+        patch("telegram_bot.send_telegram_document") as mock_doc,
+    ):
+        evt = extract_telegram_event({"message": {"chat": {"id": 111}, "text": "/pdf Electricity"}})
+        assert evt is not None
+        handle_telegram_event(evt, bot_token="bot_tok")
+        mock_pdf.assert_called_once()
+        mock_doc.assert_called_once()
+
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch(
+            "telegram_bot.generate_study_image",
+            return_value=(b"imgbytes", "image/jpeg", "Pollinations AI"),
+        ) as mock_img,
+        patch("telegram_bot.send_telegram_photo") as mock_photo,
+    ):
+        evt = extract_telegram_event(
+            {"message": {"chat": {"id": 111}, "text": "create an image of human heart"}}
+        )
+        assert evt is not None
+        handle_telegram_event(evt, bot_token="bot_tok")
+        mock_img.assert_called_once()
+        mock_photo.assert_called_once()

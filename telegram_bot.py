@@ -15,6 +15,10 @@ import requests
 from coach_client import (
     CoachSettings,
     build_menu_text,
+    extract_image_prompt,
+    extract_pdf_topic,
+    generate_study_image,
+    generate_study_pdf,
     inspect_homework_image,
     load_dotenv_if_present,
     route_user_text,
@@ -24,7 +28,7 @@ from coach_formatter import split_whatsapp_message
 logger = logging.getLogger("study_coach_bot.telegram")
 
 TELEGRAM_API_BASE = "https://api.telegram.org"
-REQUEST_TIMEOUT_SECONDS = 25
+REQUEST_TIMEOUT_SECONDS = 30
 POLL_TIMEOUT_SECONDS = 30
 TELEGRAM_CHUNK_LIMIT = 3900
 
@@ -33,6 +37,9 @@ BOT_COMMANDS = [
     {"command": "pyq", "description": "Repeated CBSE Class 10 Board PYQ"},
     {"command": "quiz", "description": "Quick Section-A MCQ practice"},
     {"command": "notes", "description": "High-yield notes (e.g. /notes Electricity)"},
+    {"command": "pdf", "description": "Create downloadable PDF (e.g. /pdf Photosynthesis)"},
+    {"command": "search", "description": "Web search for latest CBSE pattern & questions"},
+    {"command": "image", "description": "Create diagram or image (e.g. /image Human Heart)"},
     {"command": "plan", "description": "Today's Class 10 revision target"},
     {"command": "app", "description": "Links to Notes, Visual & Test Studios"},
     {"command": "id", "description": "Show your Telegram Chat ID"},
@@ -40,12 +47,12 @@ BOT_COMMANDS = [
 
 BOT_DESCRIPTION = (
     "24/7 CBSE Class 10 AI Study Coach (2026-27 Boards). Ask any Maths, Science, SST, "
-    "English, Hindi or IT doubt, practice repeated Board PYQs (/pyq), MCQs (/quiz), "
-    "rapid revision notes (/notes), or send a homework photo."
+    "English, Hindi or IT doubt, create downloadable PDFs (/pdf), search the web for latest "
+    "exam patterns (/search), generate study images (/image), practice PYQs (/pyq), or send homework photos."
 )
 
 BOT_SHORT_DESCRIPTION = (
-    "24/7 CBSE Class 10 AI Study Coach — NCERT doubts, Board PYQs, MCQs, notes & homework help."
+    "24/7 CBSE Class 10 AI Study Coach — doubts, PDFs, web search, images, PYQs & notes."
 )
 
 
@@ -83,11 +90,15 @@ def build_telegram_inline_keyboard(web_app_url: str) -> dict[str, Any]:
                 {"text": "📝 Quick Quiz", "callback_data": "cmd:quiz"},
             ],
             [
-                {"text": "🎯 Today's Plan", "callback_data": "cmd:plan"},
-                {"text": "📖 Notes Prompt", "callback_data": "cmd:notes_help"},
+                {"text": "📄 Make PDF", "callback_data": "cmd:pdf_help"},
+                {"text": "🌐 Web Search", "callback_data": "cmd:search_help"},
             ],
             [
-                {"text": "📷 Homework Photo Tip", "callback_data": "cmd:photo_help"},
+                {"text": "🎨 Create Image", "callback_data": "cmd:image_help"},
+                {"text": "🎯 Today's Plan", "callback_data": "cmd:plan"},
+            ],
+            [
+                {"text": "📖 Notes Prompt", "callback_data": "cmd:notes_help"},
                 {"text": "🌐 Open Study App", "url": web_app_url},
             ],
         ]
@@ -163,6 +174,55 @@ def send_telegram_message(
         responses.append(resp.json())
 
     return responses
+
+
+def send_telegram_document(
+    bot_token: str,
+    chat_id: str,
+    document_bytes: bytes,
+    filename: str,
+    caption: str = "",
+) -> dict[str, Any]:
+    """Send a generated PDF or document file to a Telegram chat."""
+    url = _api_url(bot_token, "sendDocument")
+    data: dict[str, Any] = {"chat_id": chat_id}
+    if caption:
+        data["caption"] = whatsapp_md_to_telegram_html(caption)
+        data["parse_mode"] = "HTML"
+
+    resp = requests.post(
+        url,
+        data=data,
+        files={"document": (filename, document_bytes, "application/pdf")},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def send_telegram_photo(
+    bot_token: str,
+    chat_id: str,
+    image_bytes: bytes,
+    mime_type: str = "image/jpeg",
+    caption: str = "",
+) -> dict[str, Any]:
+    """Send a generated diagram or illustration photo to a Telegram chat."""
+    url = _api_url(bot_token, "sendPhoto")
+    ext = "png" if "png" in mime_type.lower() else "jpg"
+    data: dict[str, Any] = {"chat_id": chat_id}
+    if caption:
+        data["caption"] = whatsapp_md_to_telegram_html(caption)[:1000]
+        data["parse_mode"] = "HTML"
+
+    resp = requests.post(
+        url,
+        data=data,
+        files={"photo": (f"study_visual.{ext}", image_bytes, mime_type)},
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
+    resp.raise_for_status()
+    return resp.json()
 
 
 def send_chat_action(bot_token: str, chat_id: str, action: str = "typing") -> None:
@@ -267,10 +327,48 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
         elif event.event_type == "callback":
             reply, reply_markup = _resolve_callback(event.text, settings)
         elif event.event_type == "text":
-            reply = route_user_text(event.text, settings)
-            cmd = event.text.strip().lower().lstrip("/").split("@", 1)[0]
-            if cmd in {"hi", "hello", "hey", "start", "menu", "help", "?"}:
-                reply_markup = build_telegram_inline_keyboard(settings.web_app_url)
+            pdf_topic = extract_pdf_topic(event.text)
+            if pdf_topic == "":
+                reply = (
+                    "What topic should I turn into a PDF? Send a command like:\n"
+                    "`/pdf Photosynthesis`\n"
+                    "`/pdf Quadratic Equations formulas and PYQs`"
+                )
+            elif pdf_topic:
+                send_chat_action(token, event.chat_id, "upload_document")
+                pdf_bytes, filename = generate_study_pdf(pdf_topic, settings)
+                send_telegram_document(
+                    token,
+                    event.chat_id,
+                    pdf_bytes,
+                    filename,
+                    caption=f"Here is your CBSE Class 10 PDF on *{pdf_topic}*.",
+                )
+                return
+            else:
+                img_prompt = extract_image_prompt(event.text)
+                if img_prompt == "":
+                    reply = (
+                        "What diagram or image should I create? Send a command like:\n"
+                        "`/image Human heart labeled diagram`\n"
+                        "`/image Dispersion of light through glass prism`"
+                    )
+                elif img_prompt:
+                    send_chat_action(token, event.chat_id, "upload_photo")
+                    img_bytes, mime_type, engine = generate_study_image(img_prompt, settings)
+                    send_telegram_photo(
+                        token,
+                        event.chat_id,
+                        img_bytes,
+                        mime_type=mime_type,
+                        caption=f"*{img_prompt}* (_Generated via {engine}_)",
+                    )
+                    return
+                else:
+                    reply = route_user_text(event.text, settings)
+                    cmd = event.text.strip().lower().lstrip("/").split("@", 1)[0]
+                    if cmd in {"hi", "hello", "hey", "start", "menu", "help", "?"}:
+                        reply_markup = build_telegram_inline_keyboard(settings.web_app_url)
         elif event.event_type == "image" and event.file_id:
             image_bytes = download_telegram_file(token, event.file_id)
             reply = inspect_homework_image(image_bytes, "image/jpeg", event.caption, settings)
@@ -306,6 +404,30 @@ def _resolve_callback(data: str, settings: CoachSettings) -> tuple[str, dict[str
             "`/notes Quadratic Equations`\n"
             "`/notes Carbon and its Compounds`\n"
             "`/notes Nationalism in India`",
+            None,
+        )
+
+    if data == "cmd:pdf_help":
+        return (
+            "Send `/pdf <topic>` or write _Make a PDF of <topic>_ to get a formatted A4 PDF:\n"
+            "`/pdf Photosynthesis`\n"
+            "`/pdf Electricity important formulas and PYQs`",
+            None,
+        )
+
+    if data == "cmd:search_help":
+        return (
+            "Send `/search <query>` (or ask directly about latest CBSE patterns/questions):\n"
+            "`/search CBSE Class 10 2026-27 latest exam pattern`\n"
+            "`/search CBSE Class 10 Science sample paper questions`",
+            None,
+        )
+
+    if data == "cmd:image_help":
+        return (
+            "Send `/image <description>` or write _Create an image of <topic>_:\n"
+            "`/image Human heart labeled diagram`\n"
+            "`/image Ray diagram for concave mirror`",
             None,
         )
 
