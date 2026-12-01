@@ -395,7 +395,7 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
         '        {"type": "definition", "term": "...", "definition": "...", "example": "..."},\n'
         '        {"type": "formula", "name": "Formula Name", "latex": "x = \\\\frac{-b \\\\pm \\\\sqrt{b^2 - 4ac}}{2a}", "note": "Short variable key"},\n'
         '        {"type": "reaction", "name": "Reaction Name", "equation": "6\\\\mathrm{CO}_2 + 6\\\\mathrm{H}_2\\\\mathrm{O} \\\\rightarrow \\\\mathrm{C}_6\\\\mathrm{H}_{12}\\\\mathrm{O}_6 + 6\\\\mathrm{O}_2", "conditions": "Sunlight, Chlorophyll", "explanation": "..."},\n'
-        '        {"type": "diagram", "title": "...", "diagram_key": "human_heart | photosynthesis | ohms_law | concave_mirror | right_triangle | parabola", "caption": "...", "labels": ["..."]},\n'
+        '        {"type": "diagram", "title": "...", "diagram_key": "human_heart | photosynthesis | digestive_system | respiratory_system | excretory_system | nephron | ohms_law | concave_mirror | right_triangle | parabola | marianne_germania | europe_unification", "caption": "...", "labels": ["..."]},\n'
         '        {"type": "table", "caption": "...", "headers": ["Col1", "Col2"], "rows": [["a", "b"]]},\n'
         '        {"type": "timeline", "title": "...", "events": [{"year": "1919", "event": "..."}]},\n'
         '        {"type": "grammar", "rule": "...", "structure": "...", "examples": ["..."]},\n'
@@ -412,8 +412,8 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
         "- In 'latex' fields, put ONLY pure math expressions (NO English prose like 'To find roots'); put labels in 'name'.\n"
         "- Never use \\left, \\right, or HTML tags like <br>. Always double-escape LaTeX backslashes in JSON.\n"
         "- Mathematics: cover key NCERT concepts with 'formula' blocks (use \\frac, \\sqrt, \\pm, ^2, subscripts), a trig/stats/mensuration 'table', and solved 'qa' examples with 'steps'.\n"
-        "- Science: use 'definition', 'reaction', 'formula', 'diagram' (when relevant), 'bullets', and 'qa' blocks.\n"
-        "- Social Science: use 'timeline', 'table' (comparison tables), 'bullets', and short/long 'qa' blocks.\n"
+        "- Science: use 'definition', 'reaction', 'formula', 'diagram' (use digestive_system, respiratory_system, human_heart, excretory_system, nephron, photosynthesis, ohms_law, concave_mirror when relevant), 'bullets', and 'qa' blocks. Follow Class 10 NCERT strictly: distinguish maintenance life processes (Nutrition, Respiration, Transportation, Excretion) from growth/reproduction, and describe aerobic vs anaerobic respiration via the 3-carbon pyruvate pathway and large vs small energy release (never invent '38 ATP' for Class 10).\n"
+        "- Social Science: structure History/Geography/Civics/Economics with 'timeline' (key dates & significance), comparison 'table' (e.g. Unification architects, soil types), 'diagram' (marianne_germania or europe_unification when relevant), 'definition' cards, and 'qa' blocks formatted as numbered marking points for 3M/5M questions.\n"
         "- English/Hindi: use 'grammar', 'letter' (for writing tasks), 'bullets', 'table', and 'qa' blocks (use proper Devanagari Unicode for Hindi).\n"
         "Keep every equation mathematically accurate and JSON compact."
     )

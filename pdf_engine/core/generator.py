@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 
+from pdf_engine.core.academic_validator import apply_ncert_verified_corrections, audit_study_document
 from pdf_engine.core.layout_manager import render_block
 from pdf_engine.core.page_manager import (
     AcademicPDF,
@@ -37,8 +38,20 @@ def render_study_document_pdf(
     validate: bool = True,
 ) -> tuple[bytes, str]:
     """Render a StudyDocument into a validated A4 PDF with Cover Page, Dynamic TOC, and Subject Template."""
-    template = get_subject_template(doc.subject)
-    prepared_doc = template.prepare_document(doc)
+    clean_doc, ncert_fixes = apply_ncert_verified_corrections(doc)
+    if ncert_fixes:
+        logger.info("Applied NCERT verified corrections (%s): %s", doc.title, ncert_fixes)
+
+    template = get_subject_template(clean_doc.subject)
+    prepared_doc = template.prepare_document(clean_doc)
+
+    academic_report = audit_study_document(prepared_doc)
+    if academic_report.issues:
+        logger.debug(
+            "Academic audit findings (%s): %s",
+            prepared_doc.title,
+            [i.finding for i in academic_report.issues],
+        )
 
     # Guarantee at least one content section if input had only overview/prose
     if not prepared_doc.sections:

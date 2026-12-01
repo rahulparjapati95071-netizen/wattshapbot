@@ -79,7 +79,7 @@ def draw_section_heading(
     pdf.set_xy(MARGIN_LEFT_MM + 5.0, y)
     pdf.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.section_heading_pt)
     pdf.set_text_color(*COLORS.primary)
-    pdf.multi_cell(CONTENT_WIDTH_MM - 5.0, TYPE_SCALE.section_lh, clean_h, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(CONTENT_WIDTH_MM - 5.0, TYPE_SCALE.section_lh, clean_h, align="L", new_x="LMARGIN", new_y="NEXT")
 
     line_y = pdf.get_y() + 1.0
     pdf.set_draw_color(*COLORS.border)
@@ -99,6 +99,7 @@ def draw_subheading(pdf: AcademicPDF, title: str, accent_color: RGB = COLORS.sec
         CONTENT_WIDTH_MM,
         TYPE_SCALE.subheading_lh,
         sanitize_text_for_pdf(title),
+        align="L",
         new_x="LMARGIN",
         new_y="NEXT",
     )
@@ -223,7 +224,7 @@ def render_formula_card(
         target.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.body_compact_pt)
         target.set_text_color(*accent)
         title_w = w - 24.0 if block.eq_number else w
-        target.multi_cell(title_w, 5.2, sanitize_text_for_pdf(block.name), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(title_w, 5.2, sanitize_text_for_pdf(block.name), align="L", new_x="LMARGIN", new_y="NEXT")
         after_title_y = target.get_y()
 
         if block.eq_number:
@@ -256,20 +257,20 @@ def render_definition_card(
         target.set_xy(x, target.get_y())
         target.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.body_pt)
         target.set_text_color(*accent)
-        target.multi_cell(w, 5.4, sanitize_text_for_pdf(block.term), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(w, 5.4, sanitize_text_for_pdf(block.term), align="L", new_x="LMARGIN", new_y="NEXT")
 
         target.ln(0.8)
         target.set_xy(x, target.get_y())
         target.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.body_compact_pt)
         target.set_text_color(*COLORS.text_main)
-        target.multi_cell(w, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(block.definition), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(w, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(block.definition), align="L", new_x="LMARGIN", new_y="NEXT")
 
         if block.example:
             target.ln(1.0)
             target.set_xy(x, target.get_y())
             target.set_font(PRIMARY_FONT_FAMILY, "I", TYPE_SCALE.caption_pt)
             target.set_text_color(*COLORS.secondary)
-            target.multi_cell(w, TYPE_SCALE.caption_lh, sanitize_text_for_pdf(f"Example: {block.example}"), new_x="LMARGIN", new_y="NEXT")
+            target.multi_cell(w, TYPE_SCALE.caption_lh, sanitize_text_for_pdf(f"Example: {block.example}"), align="L", new_x="LMARGIN", new_y="NEXT")
 
     draw_styled_card(pdf, COLORS.blue_soft, accent, _draw, min_est_mm=22.0)
 
@@ -287,7 +288,7 @@ def render_reaction_card(
         target.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.body_compact_pt)
         target.set_text_color(*accent)
         title = block.name if not block.conditions else f"{block.name}   [{block.conditions}]"
-        target.multi_cell(w, 5.2, sanitize_text_for_pdf(title), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(w, 5.2, sanitize_text_for_pdf(title), align="L", new_x="LMARGIN", new_y="NEXT")
         target.ln(1.2)
 
         _embed_rendered_equation(target, rendered, x, w, fallback_pt=10.8)
@@ -297,7 +298,7 @@ def render_reaction_card(
             target.set_xy(x, target.get_y())
             target.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.caption_pt)
             target.set_text_color(*COLORS.text_main)
-            target.multi_cell(w, TYPE_SCALE.caption_lh, sanitize_text_for_pdf(block.explanation), new_x="LMARGIN", new_y="NEXT")
+            target.multi_cell(w, TYPE_SCALE.caption_lh, sanitize_text_for_pdf(block.explanation), align="L", new_x="LMARGIN", new_y="NEXT")
 
     draw_styled_card(pdf, COLORS.teal_soft, accent, _draw, min_est_mm=24.0)
 
@@ -397,7 +398,7 @@ def render_qa_card(
         target.set_xy(x, target.get_y())
         target.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.body_compact_pt)
         target.set_text_color(*COLORS.primary)
-        target.multi_cell(w, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(block.question), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(w, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(block.question), align="L", new_x="LMARGIN", new_y="NEXT")
 
         if rendered_formula is not None:
             target.ln(1.2)
@@ -413,6 +414,7 @@ def render_qa_card(
                     w - 2.0,
                     TYPE_SCALE.compact_lh,
                     sanitize_text_for_pdf(f"Step {idx}: {step}"),
+                    align="L",
                     new_x="LMARGIN",
                     new_y="NEXT",
                 )
@@ -424,13 +426,18 @@ def render_qa_card(
             target.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.body_compact_pt)
             target.set_text_color(*COLORS.text_main)
             ans_prefix = "Answer: " if not block.answer.lower().startswith(("answer:", "solution:")) else ""
-            target.multi_cell(
-                w,
-                TYPE_SCALE.compact_lh,
-                sanitize_text_for_pdf(f"{ans_prefix}{block.answer}"),
-                new_x="LMARGIN",
-                new_y="NEXT",
-            )
+            ans_lines = [ln.strip() for ln in sanitize_text_for_pdf(f"{ans_prefix}{block.answer}").splitlines() if ln.strip()]
+            for ln in ans_lines:
+                target.set_xy(x, target.get_y())
+                target.multi_cell(
+                    w,
+                    TYPE_SCALE.compact_lh,
+                    ln,
+                    align="L",
+                    new_x="LMARGIN",
+                    new_y="NEXT",
+                )
+                target.ln(0.4)
 
     draw_styled_card(pdf, COLORS.card_bg, accent, _draw, min_est_mm=30.0)
 
@@ -441,13 +448,13 @@ def render_exam_tip_card(pdf: AcademicPDF, block: ExamTipBlock) -> None:
         target.set_xy(x, target.get_y())
         target.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.body_compact_pt)
         target.set_text_color(*COLORS.accent)
-        target.multi_cell(w, 5.2, sanitize_text_for_pdf(block.title or "Examiner Tip"), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(w, 5.2, sanitize_text_for_pdf(block.title or "Examiner Tip"), align="L", new_x="LMARGIN", new_y="NEXT")
 
         target.ln(0.8)
         target.set_xy(x, target.get_y())
         target.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.body_compact_pt)
         target.set_text_color(*COLORS.primary)
-        target.multi_cell(w, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(block.content), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(w, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(block.content), align="L", new_x="LMARGIN", new_y="NEXT")
 
     draw_styled_card(pdf, COLORS.teal_soft, COLORS.accent, _draw, min_est_mm=22.0)
 
@@ -458,13 +465,13 @@ def render_warning_card(pdf: AcademicPDF, block: WarningBlock) -> None:
         target.set_xy(x, target.get_y())
         target.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.body_compact_pt)
         target.set_text_color(*COLORS.warning)
-        target.multi_cell(w, 5.2, sanitize_text_for_pdf(block.title or "Important Warning"), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(w, 5.2, sanitize_text_for_pdf(block.title or "Important Warning"), align="L", new_x="LMARGIN", new_y="NEXT")
 
         target.ln(0.8)
         target.set_xy(x, target.get_y())
         target.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.body_compact_pt)
         target.set_text_color(*COLORS.text_main)
-        target.multi_cell(w, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(block.content), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(w, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(block.content), align="L", new_x="LMARGIN", new_y="NEXT")
 
     draw_styled_card(pdf, COLORS.warning_soft, COLORS.warning, _draw, min_est_mm=22.0)
 
@@ -475,7 +482,7 @@ def render_revision_box(pdf: AcademicPDF, block: RevisionBoxBlock) -> None:
         target.set_xy(x, target.get_y())
         target.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.body_pt)
         target.set_text_color(*COLORS.primary)
-        target.multi_cell(w, 5.5, sanitize_text_for_pdf(block.title), new_x="LMARGIN", new_y="NEXT")
+        target.multi_cell(w, 5.5, sanitize_text_for_pdf(block.title), align="L", new_x="LMARGIN", new_y="NEXT")
         target.ln(1.2)
 
         for pt in block.points:
@@ -485,7 +492,7 @@ def render_revision_box(pdf: AcademicPDF, block: RevisionBoxBlock) -> None:
             target.cell(4.0, TYPE_SCALE.compact_lh, "•")
             target.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.body_compact_pt)
             target.set_text_color(*COLORS.text_main)
-            target.multi_cell(w - 6.0, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(pt), new_x="LMARGIN", new_y="NEXT")
+            target.multi_cell(w - 6.0, TYPE_SCALE.compact_lh, sanitize_text_for_pdf(pt), align="L", new_x="LMARGIN", new_y="NEXT")
             target.ln(0.6)
 
     draw_styled_card(pdf, COLORS.light_bg, COLORS.primary, _draw, min_est_mm=26.0)
@@ -640,6 +647,7 @@ def render_block(
             CONTENT_WIDTH_MM,
             TYPE_SCALE.body_lh,
             sanitize_text_for_pdf(block.text),
+            align="L",
             new_x="LMARGIN",
             new_y="NEXT",
         )
@@ -657,6 +665,7 @@ def render_block(
                 CONTENT_WIDTH_MM - 7.0,
                 TYPE_SCALE.body_lh,
                 sanitize_text_for_pdf(item),
+                align="L",
                 new_x="LMARGIN",
                 new_y="NEXT",
             )

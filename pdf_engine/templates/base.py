@@ -21,6 +21,7 @@ from pdf_templates import (
     RevisionBoxBlock,
     StudyDocument,
     StudySection,
+    SubheadingBlock,
     TableBlock,
     TimelineBlock,
     WarningBlock,
@@ -36,17 +37,19 @@ def _truncate_clean(text: str, limit: int = 160) -> str:
     return (cut or s[:limit]) + "..."
 
 
-def _estimate_first_block_keep_mm(block: ContentBlock | None) -> float:
+def _estimate_first_block_keep_mm(block: ContentBlock | None, second_block: ContentBlock | None = None) -> float:
     """Estimate vertical space needed so a section heading never orphans before its first block."""
-    if block is None:
+    target = second_block if isinstance(block, SubheadingBlock) and second_block is not None else block
+    extra = 12.0 if isinstance(block, SubheadingBlock) else 0.0
+    if target is None:
         return 36.0
-    if isinstance(block, DiagramBlock):
-        return 118.0
-    if isinstance(block, (LetterFormatBlock, QABlock, TableBlock, TimelineBlock)):
-        return 66.0
-    if isinstance(block, (FormulaBlock, ReactionBlock, DefinitionBlock, GrammarRuleBlock, RevisionBoxBlock, ExamTipBlock, WarningBlock)):
-        return 50.0
-    return 40.0
+    if isinstance(target, DiagramBlock):
+        return 118.0 + extra
+    if isinstance(target, (LetterFormatBlock, QABlock, TableBlock, TimelineBlock)):
+        return 66.0 + extra
+    if isinstance(target, (FormulaBlock, ReactionBlock, DefinitionBlock, GrammarRuleBlock, RevisionBoxBlock, ExamTipBlock, WarningBlock)):
+        return 50.0 + extra
+    return 40.0 + extra
 
 
 class SubjectTemplate:
@@ -63,7 +66,8 @@ class SubjectTemplate:
     def render_section(self, pdf: AcademicPDF, index: int, section: StudySection) -> None:
         """Render a single StudySection using the template's accent color."""
         first_block = section.blocks[0] if section.blocks else None
-        min_keep = _estimate_first_block_keep_mm(first_block)
+        second_block = section.blocks[1] if len(section.blocks) > 1 else None
+        min_keep = _estimate_first_block_keep_mm(first_block, second_block)
         draw_section_heading(pdf, index, section.heading, accent_color=self.accent_color, min_space_mm=min_keep)
         for block in section.blocks:
             render_block(pdf, block, accent_color=self.accent_color)

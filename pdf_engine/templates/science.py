@@ -52,14 +52,28 @@ class ScienceTemplate(SubjectTemplate):
                 summary_blocks.append(f_tbl)
 
         pts = self._collect_revision_points(doc)
+        sub_low = (doc.sub_discipline or "").lower()
+        is_bio = "biology" in sub_low
+        is_chem = "chemistry" in sub_low
+        is_phys = "physics" in sub_low
+        if is_bio and not (is_chem or is_phys):
+            box_title = "Biology Quick Revision & Diagram Checklist"
+            reminder = "Draw neat pencil diagrams with clear labels (Stomata, Alimentary Canal, Respiratory System, Heart, Nephron)."
+        elif is_chem and not (is_bio or is_phys):
+            box_title = "Chemistry Quick Revision & Equations Checklist"
+            reminder = "Always balance chemical equations and state physical states (s, l, g, aq) and reaction conditions."
+        elif is_phys and not (is_bio or is_chem):
+            box_title = "Physics Quick Revision & SI Units Check"
+            reminder = "Write formulas before substituting values, state SI units, and draw neat ray/circuit diagrams."
+        else:
+            box_title = "Science Quick Revision & Board Exam Checklist"
+            reminder = "Write balanced equations with conditions, state SI units, and draw neat labeled diagrams in pencil."
+
         if pts:
             summary_blocks.append(
                 RevisionBoxBlock(
-                    title="Science Quick Revision & SI Units Check",
-                    points=[
-                        *pts,
-                        "Write balanced equations with physical states / conditions and draw neat labeled diagrams in pencil.",
-                    ],
+                    title=box_title,
+                    points=[*pts, reminder],
                 )
             )
 

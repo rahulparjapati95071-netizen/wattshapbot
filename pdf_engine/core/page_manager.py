@@ -62,17 +62,39 @@ class AcademicPDF(FPDF):
 
     def _draw_running_header(self) -> None:
         self.set_xy(MARGIN_LEFT_MM, 7.5)
-        self.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.footer_pt)
-        self.set_text_color(*COLORS.primary)
-        short_title = sanitize_text_for_pdf(self.doc.title)
-        if len(short_title) > 52:
-            short_title = short_title[:49].rstrip() + "..."
-        self.cell(CONTENT_WIDTH_MM * 0.58, 5.0, short_title)
+        right_label = sanitize_text_for_pdf(f"{self.doc.subject}  •  Session 2026–27")
+        self.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.footer_pt)
+        right_w = max(48.0, self.get_string_width(right_label) + 4.0)
+        left_max_w = CONTENT_WIDTH_MM - right_w - 4.0
 
+        # Strip redundant "CBSE Class 10 <Subject> - " prefix since subject is on the right
+        short_title = sanitize_text_for_pdf(self.doc.title)
+        for pat in (
+            rf"^CBSE\s+Class\s*10\s+{__import__('re').escape(self.doc.subject)}\s*[-–—:]\s*",
+            r"^CBSE\s+Class\s*10\s*[-–—:]\s*",
+            r"^CBSE\s+Class\s*10\s+",
+        ):
+            stripped = __import__("re").sub(pat, "", short_title, flags=__import__("re").IGNORECASE).strip()
+            if len(stripped) >= 12:
+                short_title = stripped
+                break
+
+        # Fit cleanly by stepping down font size slightly before word-boundary trimming
+        hdr_pt = TYPE_SCALE.footer_pt
+        self.set_font(PRIMARY_FONT_FAMILY, "B", hdr_pt)
+        if self.get_string_width(short_title) > left_max_w:
+            hdr_pt = 7.6
+            self.set_font(PRIMARY_FONT_FAMILY, "B", hdr_pt)
+        while self.get_string_width(short_title) > left_max_w and " " in short_title:
+            short_title = short_title.rsplit(" ", 1)[0].rstrip(".,;:-–—")
+
+        self.set_text_color(*COLORS.primary)
+        self.cell(left_max_w, 5.0, short_title)
+
+        self.set_xy(MARGIN_LEFT_MM + CONTENT_WIDTH_MM - right_w, 7.5)
         self.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.footer_pt)
         self.set_text_color(*COLORS.text_secondary)
-        right_label = sanitize_text_for_pdf(f"{self.doc.subject}  •  Session 2026–27")
-        self.cell(CONTENT_WIDTH_MM * 0.42, 5.0, right_label, align="R")
+        self.cell(right_w, 5.0, right_label, align="R")
 
         self.set_draw_color(*COLORS.border)
         self.set_line_width(0.25)
@@ -121,12 +143,12 @@ def draw_cover_page(pdf: AcademicPDF, doc: StudyDocument, accent_color: RGB) -> 
     with pdf.offset_rendering():
         pdf.set_xy(MARGIN_LEFT_MM, 0.0)
         pdf.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.subject_heading_pt)
-        pdf.multi_cell(CONTENT_WIDTH_MM, 8.5, subj_heading)
+        pdf.multi_cell(CONTENT_WIDTH_MM, 8.5, subj_heading, align="L")
         subj_h = pdf.get_y()
 
         pdf.set_xy(MARGIN_LEFT_MM, 0.0)
         pdf.set_font(PRIMARY_FONT_FAMILY, "B", title_pt)
-        pdf.multi_cell(CONTENT_WIDTH_MM, title_lh, title_text)
+        pdf.multi_cell(CONTENT_WIDTH_MM, title_lh, title_text, align="L")
         title_h = pdf.get_y()
 
     subj_y = 25.0
@@ -152,24 +174,24 @@ def draw_cover_page(pdf: AcademicPDF, doc: StudyDocument, accent_color: RGB) -> 
     pdf.set_xy(MARGIN_LEFT_MM, subj_y)
     pdf.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.subject_heading_pt)
     pdf.set_text_color(94, 234, 212)  # crisp light teal on deep navy
-    pdf.multi_cell(CONTENT_WIDTH_MM, 8.5, subj_heading, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(CONTENT_WIDTH_MM, 8.5, subj_heading, align="L", new_x="LMARGIN", new_y="NEXT")
 
     # Main Document Title (26-30 pt / compact 22 pt for very long titles)
     pdf.set_xy(MARGIN_LEFT_MM, title_y)
     pdf.set_font(PRIMARY_FONT_FAMILY, "B", title_pt)
     pdf.set_text_color(*COLORS.white)
-    pdf.multi_cell(CONTENT_WIDTH_MM, title_lh, title_text, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(CONTENT_WIDTH_MM, title_lh, title_text, align="L", new_x="LMARGIN", new_y="NEXT")
 
     # Metadata Card below banner (measure rows with multi_cell so text never overflows right edge)
     cursor_y = banner_h + 12.0
-    date_str = datetime.now(IST).strftime("%d %B %Y")
+    date_str = datetime.now(IST).strftime("%d %b %Y")
     days_left = days_until_board_exam()
 
     meta_rows = [
         ("Subject", sanitize_text_for_pdf(doc.subject + (f" ({doc.sub_discipline})" if doc.sub_discipline else ""))),
         ("Document Type", sanitize_text_for_pdf(doc.document_type)),
         ("Academic Session", "2026–27 (CBSE NCERT Aligned)"),
-        ("Generated On", f"{date_str}  •  Board Exam Countdown: {days_left} days (Feb 16, 2027)"),
+        ("Generated On", f"{date_str}  •  Board Countdown: {days_left} days (16 Feb 2027)"),
     ]
     lbl_w = 36.0
     val_x = MARGIN_LEFT_MM + 6.5 + lbl_w + 2.0
@@ -180,7 +202,7 @@ def draw_cover_page(pdf: AcademicPDF, doc: StudyDocument, accent_color: RGB) -> 
         pdf.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.body_compact_pt)
         for _lbl, val in meta_rows:
             pdf.set_xy(val_x, pdf.t_margin)
-            pdf.multi_cell(val_w, 5.4, val)
+            pdf.multi_cell(val_w, 5.4, val, align="L")
             row_heights.append(max(6.0, pdf.get_y() - pdf.t_margin))
 
     meta_h = 9.0 + sum(rh + 2.5 for rh in row_heights)
@@ -200,7 +222,7 @@ def draw_cover_page(pdf: AcademicPDF, doc: StudyDocument, accent_color: RGB) -> 
         pdf.set_xy(val_x, row_y)
         pdf.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.body_compact_pt)
         pdf.set_text_color(*COLORS.text_main)
-        pdf.multi_cell(val_w, 5.4, val)
+        pdf.multi_cell(val_w, 5.4, val, align="L")
         row_y += rh + 2.5
 
     cursor_y += meta_h + 9.0
@@ -211,7 +233,7 @@ def draw_cover_page(pdf: AcademicPDF, doc: StudyDocument, accent_color: RGB) -> 
         with pdf.offset_rendering():
             pdf.set_xy(MARGIN_LEFT_MM + 6.5, pdf.t_margin)
             pdf.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.body_pt)
-            pdf.multi_cell(CONTENT_WIDTH_MM - 11.0, TYPE_SCALE.body_lh, overview_safe)
+            pdf.multi_cell(CONTENT_WIDTH_MM - 11.0, TYPE_SCALE.body_lh, overview_safe, align="L")
             ov_text_h = pdf.get_y() - pdf.t_margin
 
         ov_box_h = max(24.0, ov_text_h + 16.0)
@@ -230,7 +252,7 @@ def draw_cover_page(pdf: AcademicPDF, doc: StudyDocument, accent_color: RGB) -> 
             pdf.set_xy(MARGIN_LEFT_MM + 6.5, cursor_y + 11.5)
             pdf.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.body_pt)
             pdf.set_text_color(*COLORS.text_main)
-            pdf.multi_cell(CONTENT_WIDTH_MM - 11.0, TYPE_SCALE.body_lh, overview_safe)
+            pdf.multi_cell(CONTENT_WIDTH_MM - 11.0, TYPE_SCALE.body_lh, overview_safe, align="L")
             cursor_y += ov_box_h + 9.0
 
     # Chapter / Section Roadmap Preview on Cover Page
@@ -345,3 +367,117 @@ def render_toc_page(pdf: AcademicPDF, outline: Sequence[OutlineSection]) -> None
         pdf.set_text_color(*COLORS.secondary)
         pdf.cell(21.0, 6.0, str(section.page_number), align="R", link=link)
         pdf.set_y(y_row + row_h)
+
+    # Compact, factual Chapter Study Map below TOC when space permits (avoids barren 70%-blank Page 2)
+    remaining_toc_mm = PRINTABLE_BOTTOM_MM - pdf.get_y()
+    if remaining_toc_mm >= 62.0 and pdf.doc.sections:
+        from pdf_templates import (
+            DefinitionBlock,
+            DiagramBlock,
+            FormulaBlock,
+            QABlock,
+            ReactionBlock,
+            TableBlock,
+            TimelineBlock,
+        )
+
+        defs_cnt = sum(1 for s in pdf.doc.sections for b in s.blocks if isinstance(b, DefinitionBlock))
+        eq_cnt = sum(1 for s in pdf.doc.sections for b in s.blocks if isinstance(b, (FormulaBlock, ReactionBlock)))
+        diag_titles = [b.title for s in pdf.doc.sections for b in s.blocks if isinstance(b, DiagramBlock)]
+        tbl_cnt = sum(1 for s in pdf.doc.sections for b in s.blocks if isinstance(b, (TableBlock, TimelineBlock)))
+        qa_cnt = sum(1 for s in pdf.doc.sections for b in s.blocks if isinstance(b, QABlock))
+
+        pdf.set_y(pdf.get_y() + 8.0)
+        box_y = pdf.get_y()
+        stat_items = [
+            ("Sections", str(len(pdf.doc.sections))),
+            ("Key Terms", str(defs_cnt)),
+            ("Formulas / Eqns", str(eq_cnt)),
+            ("Diagrams", str(len(diag_titles))),
+            ("Tables / Timelines", str(tbl_cnt)),
+            ("Practice Q&As", str(qa_cnt)),
+        ]
+        visible_stats = [(lbl, val) for lbl, val in stat_items if int(val) > 0][:4]
+        if len(visible_stats) < 3:
+            visible_stats = stat_items[:3]
+
+        # Metric Strip
+        card_w = (CONTENT_WIDTH_MM - (len(visible_stats) - 1) * 4.0) / len(visible_stats)
+        for i, (lbl, val) in enumerate(visible_stats):
+            cx = MARGIN_LEFT_MM + i * (card_w + 4.0)
+            pdf.set_fill_color(*COLORS.light_bg)
+            pdf.set_draw_color(*COLORS.border)
+            pdf.set_line_width(0.25)
+            pdf.rect(cx, box_y, card_w, 20.0, style="DF")
+            pdf.set_fill_color(*pdf.accent_color)
+            pdf.rect(cx, box_y, card_w, 1.6, style="F")
+
+            pdf.set_xy(cx, box_y + 3.5)
+            pdf.set_font(PRIMARY_FONT_FAMILY, "B", 13.5)
+            pdf.set_text_color(*COLORS.primary)
+            pdf.cell(card_w, 6.5, val, align="C")
+
+            pdf.set_xy(cx, box_y + 11.5)
+            pdf.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.caption_pt)
+            pdf.set_text_color(*COLORS.text_secondary)
+            pdf.cell(card_w, 4.8, lbl, align="C")
+
+        guide_y = box_y + 26.0
+        if guide_y + 36.0 <= PRINTABLE_BOTTOM_MM:
+            bullets: list[str] = []
+            if diag_titles:
+                shown_diags = ", ".join(sanitize_text_for_pdf(t) for t in diag_titles[:3])
+                if len(diag_titles) > 3:
+                    shown_diags += f" (+{len(diag_titles) - 3} more)"
+                bullets.append(f"Visual Diagrams Included: {shown_diags}")
+            if eq_cnt:
+                if pdf.doc.subject == "Mathematics":
+                    bullets.append(
+                        "Equations & Formulas: Review variable meanings, domain conditions, and step-by-step derivations."
+                    )
+                elif pdf.doc.subject == "Science":
+                    bullets.append(
+                        "Equations & Formulas: Review reaction conditions, physical states, SI units, and balanced coefficients."
+                    )
+                else:
+                    bullets.append(
+                        "Key Formulas & Rules: Review core rules, symbols, and standard formats."
+                    )
+            if qa_cnt:
+                bullets.append(
+                    f"Board Exam Practice: {qa_cnt} solved question(s) structured with CBSE marking points."
+                )
+            bullets.append(
+                "Revision Workflow: Master key terms first, test recall on Q&A cards, then review the summary."
+            )
+
+            def _render_guide_text(y_start: float) -> float:
+                gy = y_start + 11.2
+                for b_txt in bullets:
+                    pdf.set_xy(MARGIN_LEFT_MM + 6.5, gy)
+                    pdf.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.caption_pt)
+                    pdf.set_text_color(*pdf.accent_color)
+                    pdf.cell(3.8, 5.0, "•")
+                    pdf.set_font(PRIMARY_FONT_FAMILY, "", TYPE_SCALE.caption_pt)
+                    pdf.set_text_color(*COLORS.text_main)
+                    pdf.multi_cell(CONTENT_WIDTH_MM - 14.0, 5.0, b_txt, align="L")
+                    gy = max(gy + 6.0, pdf.get_y() + 1.2)
+                return gy - y_start + 3.0
+
+            with pdf.offset_rendering():
+                box_h = _render_guide_text(guide_y)
+
+            if guide_y + box_h <= PRINTABLE_BOTTOM_MM:
+                pdf.set_fill_color(*COLORS.card_bg)
+                pdf.set_draw_color(*COLORS.border)
+                pdf.rect(MARGIN_LEFT_MM, guide_y, CONTENT_WIDTH_MM, box_h, style="DF")
+                pdf.set_fill_color(*COLORS.secondary)
+                pdf.rect(MARGIN_LEFT_MM, guide_y, 2.6, box_h, style="F")
+
+                pdf.set_xy(MARGIN_LEFT_MM + 6.0, guide_y + 4.0)
+                pdf.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.subheading_pt)
+                pdf.set_text_color(*COLORS.primary)
+                hdr_lbl = "अध्ययन मार्गदर्शिका (Study Guide)" if pdf.doc.subject == "Hindi" else "How to Revise This Chapter"
+                pdf.cell(CONTENT_WIDTH_MM - 10.0, 5.8, hdr_lbl)
+
+                _render_guide_text(guide_y)

@@ -591,3 +591,393 @@ def test_telegram_pdf_error_handling_refuses_corrupt_output(monkeypatch):
         mock_doc.assert_not_called()
         mock_msg.assert_called_once()
         assert "failed quality validation" in mock_msg.call_args.args[2]
+
+
+def _life_processes_doc_json() -> str:
+    """NCERT-verified regression fixture upgrading the uploaded Science Life Processes PDF."""
+    return json.dumps(
+        {
+            "title": "CBSE Class 10 Science - Life Processes Study Notes",
+            "subject": "Science",
+            "sub_discipline": "Biology",
+            "document_type": "Study Notes",
+            "overview": (
+                "Complete NCERT Class 10 (2026-27) Biology study notes covering maintenance life processes: "
+                "Nutrition, Respiration, Transportation, and Excretion with labeled diagrams, balanced equations, and board Q&As."
+            ),
+            "sections": [
+                {
+                    "heading": "1. Introduction to Life Processes",
+                    "blocks": [
+                        {
+                            "type": "definition",
+                            "term": "Life Processes (Maintenance Processes)",
+                            "definition": (
+                                "The essential maintenance processes performed continuously by living organisms to prevent "
+                                "damage and breakdown, even when the organism is asleep or at rest."
+                            ),
+                            "example": "Nutrition, Respiration, Transportation, and Excretion (distinct from Growth and Reproduction).",
+                        },
+                        {
+                            "type": "paragraph",
+                            "text": (
+                                "Single-celled organisms like Amoeba exchange gases and wastes across their entire body surface "
+                                "by diffusion, whereas multicellular organisms need specialised organs and transport systems."
+                            ),
+                        },
+                    ],
+                },
+                {
+                    "heading": "2. Nutrition (Autotrophic & Heterotrophic)",
+                    "blocks": [
+                        {"type": "subheading", "title": "2.1 Autotrophic Nutrition & Photosynthesis"},
+                        {
+                            "type": "reaction",
+                            "name": "Photosynthesis (NCERT Balanced Equation)",
+                            "equation": r"6\mathrm{CO}_2 + 12\mathrm{H}_2\mathrm{O} \xrightarrow{\text{Sunlight, Chlorophyll}} \mathrm{C}_6\mathrm{H}_{12}\mathrm{O}_6 + 6\mathrm{O}_2 + 6\mathrm{H}_2\mathrm{O}",
+                            "conditions": "Sunlight & Chlorophyll",
+                            "explanation": (
+                                "Three events: (1) Absorption of light energy by chlorophyll, (2) Conversion of light energy "
+                                "to chemical energy and splitting of water into H₂ and O₂, (3) Reduction of CO₂ to carbohydrates. "
+                                "Desert plants take up CO₂ at night and act on it during the day."
+                            ),
+                        },
+                        {
+                            "type": "diagram",
+                            "title": "Photosynthesis in Chloroplast",
+                            "diagram_key": "photosynthesis",
+                            "caption": "Chloroplast intake of CO₂ (stomata) and H₂O (xylem) producing glucose and O₂.",
+                        },
+                        {"type": "subheading", "title": "2.2 Heterotrophic Nutrition in Humans"},
+                        {
+                            "type": "diagram",
+                            "title": "Human Digestive System (Alimentary Canal)",
+                            "diagram_key": "digestive_system",
+                            "caption": "Alimentary canal from mouth to anus with liver (bile) and pancreas (trypsin, lipase).",
+                        },
+                        {
+                            "type": "table",
+                            "caption": "Human Digestive Glands, Secretions & Enzymatic Action",
+                            "headers": ["Organ / Gland", "Secretion / Enzyme", "Substrate & Final Product"],
+                            "rows": [
+                                ["Salivary Glands", "Salivary Amylase", "Starch → Simple Sugars (Maltose)"],
+                                ["Stomach (Gastric)", "HCl, Pepsin, Mucus", "Acidic medium + Proteins → Peptones; Mucus protects lining"],
+                                ["Liver (Gall Bladder)", "Bile Juice (no enzymes)", "Alkaline medium + Emulsification of large fat globules"],
+                                ["Pancreas", "Trypsin & Lipase", "Proteins → Amino acids; Emulsified fats → Fatty acids + Glycerol"],
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "3. Respiration & Energy Pathways",
+                    "blocks": [
+                        {
+                            "type": "paragraph",
+                            "text": (
+                                "In all organisms, 6-carbon glucose first breaks down into a 3-carbon molecule called pyruvate "
+                                "in the cytoplasm. Further breakdown depends on oxygen availability. Breaking the terminal "
+                                "phosphate linkage in ATP releases 30.5 kJ/mol of usable energy."
+                            ),
+                        },
+                        {
+                            "type": "reaction",
+                            "name": "Aerobic Respiration (Mitochondria)",
+                            "equation": r"\mathrm{C}_6\mathrm{H}_{12}\mathrm{O}_6 + 6\mathrm{O}_2 \xrightarrow{\text{Cytoplasm + Mitochondria}} 6\mathrm{CO}_2 + 6\mathrm{H}_2\mathrm{O} + \text{Energy (Large)}",
+                            "conditions": "Presence of Oxygen",
+                            "explanation": "Complete oxidation of pyruvate in mitochondria yields much greater energy than anaerobic pathways.",
+                        },
+                        {
+                            "type": "reaction",
+                            "name": "Anaerobic Respiration (Yeast Fermentation)",
+                            "equation": r"\mathrm{C}_6\mathrm{H}_{12}\mathrm{O}_6 \xrightarrow{\text{Absence of } \mathrm{O}_2} 2\mathrm{C}_2\mathrm{H}_5\mathrm{OH} + 2\mathrm{CO}_2 + \text{Energy (Small)}",
+                            "conditions": "Absence of Oxygen (Cytoplasm)",
+                            "explanation": "Pyruvate converts into ethanol and CO₂ in yeast.",
+                        },
+                        {
+                            "type": "reaction",
+                            "name": "Anaerobic Pathway in Muscle Cells",
+                            "equation": r"\mathrm{C}_6\mathrm{H}_{12}\mathrm{O}_6 \xrightarrow{\text{Lack of } \mathrm{O}_2} 2\mathrm{C}_3\mathrm{H}_6\mathrm{O}_3 + \text{Energy (Small)}",
+                            "conditions": "Lack of Oxygen (Vigorous Exercise)",
+                            "explanation": "Lactic acid (3-carbon) accumulation in muscles causes cramps.",
+                        },
+                        {
+                            "type": "diagram",
+                            "title": "Human Respiratory System & Alveoli",
+                            "diagram_key": "respiratory_system",
+                            "caption": "Trachea with cartilage rings leading to alveoli for O₂/CO₂ diffusion into capillaries.",
+                        },
+                    ],
+                },
+                {
+                    "heading": "4. Transportation in Humans & Plants",
+                    "blocks": [
+                        {
+                            "type": "diagram",
+                            "title": "Human Heart — Double Circulation",
+                            "diagram_key": "human_heart",
+                            "caption": "Four-chambered heart with septum separating oxygenated and deoxygenated blood.",
+                        },
+                        {
+                            "type": "bullets",
+                            "items": [
+                                "Double Circulation: Blood passes through the heart twice in one complete cycle (pulmonary + systemic), keeping O₂ supply efficient for warm-blooded birds and mammals.",
+                                "Blood Vessels: Arteries carry blood away from heart (thick elastic walls); Veins carry blood back (valves prevent backflow); Capillaries (one-cell thick) allow material exchange.",
+                                "Xylem vs Phloem: Xylem transports water/minerals upward via root pressure & transpiration pull; Phloem translocates sucrose/amino acids bidirectionally using ATP.",
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "5. Excretion (Kidneys, Nephron & Plants)",
+                    "blocks": [
+                        {
+                            "type": "diagram",
+                            "title": "Human Excretory System",
+                            "diagram_key": "excretory_system",
+                            "caption": "Pair of kidneys, ureters, urinary bladder, and urethra removing nitrogenous wastes.",
+                        },
+                        {
+                            "type": "diagram",
+                            "title": "Structure & Functioning of a Nephron",
+                            "diagram_key": "nephron",
+                            "caption": "Ultrafiltration in Bowman's capsule followed by selective reabsorption of glucose, amino acids, salts, and water.",
+                        },
+                    ],
+                },
+                {
+                    "heading": "6. Board Practice Questions",
+                    "blocks": [
+                        {
+                            "type": "qa",
+                            "marks": "3M",
+                            "question": "Differentiate between aerobic and anaerobic respiration as per NCERT Class 10.",
+                            "answer": (
+                                "1) Oxygen & Site: Aerobic occurs in presence of O₂ (cytoplasm + mitochondria); anaerobic occurs without O₂ (cytoplasm only).\n"
+                                "2) End Products: Aerobic yields CO₂ + H₂O; anaerobic yields ethanol + CO₂ (yeast) or lactic acid (muscles).\n"
+                                "3) Energy Released: Aerobic releases a large amount of energy; anaerobic releases a much smaller amount."
+                            ),
+                        },
+                    ],
+                },
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _rise_of_nationalism_europe_doc_json() -> str:
+    """Upgraded regression fixture for the uploaded Social Science Nationalism in Europe PDF."""
+    return json.dumps(
+        {
+            "title": "CBSE Class 10 Social Science - The Rise of Nationalism in Europe (Chapter 1)",
+            "subject": "Social Science",
+            "sub_discipline": "History",
+            "document_type": "Study Notes",
+            "overview": (
+                "NCERT Class 10 History Chapter 1 notes tracing nationalism from the French Revolution (1789), "
+                "Congress of Vienna (1815), Revolutions of 1830–1848, German & Italian Unifications, to Balkan Imperialism (1914)."
+            ),
+            "sections": [
+                {
+                    "heading": "1. The French Revolution & Napoleonic Code (1789–1815)",
+                    "blocks": [
+                        {
+                            "type": "bullets",
+                            "items": [
+                                "Collective Identity (1789): Ideas of la patrie (fatherland) and le citoyen (citizen), tricolour flag, Estates General renamed National Assembly, uniform laws, abolition of internal customs duties.",
+                                "Civil Code of 1804 (Napoleonic Code): Abolished birth privileges, established equality before law, secured right to property, abolished feudal system & serfdom.",
+                                "Reaction: Increased taxation, censorship, and forced conscription turned conquered populations hostile.",
+                            ],
+                        },
+                        {
+                            "type": "timeline",
+                            "title": "Chronology: From French Revolution to European Unifications (1789–1914)",
+                            "events": [
+                                {"year": "1789", "event": "French Revolution transfers sovereignty from monarchy to French citizens."},
+                                {"year": "1804", "event": "Napoleonic Civil Code abolishes feudalism and birth-based privileges."},
+                                {"year": "1815", "event": "Congress of Vienna (Britain, Russia, Prussia, Austria) restores Bourbon monarchy."},
+                                {"year": "1830–32", "event": "July Revolution in France; Treaty of Constantinople (1832) recognises independent Greece."},
+                                {"year": "1834", "event": "Zollverein customs union formed under Prussia; cuts 30+ currencies to 2."},
+                                {"year": "1848", "event": "Revolutions of the Liberals; Frankfurt Parliament drafts German constitution (fails)."},
+                                {"year": "1861", "event": "Victor Emmanuel II proclaimed King of United Italy (Cavour + Garibaldi)."},
+                                {"year": "Jan 1871", "event": "William I proclaimed German Emperor at Versailles after Bismarck's three wars."},
+                                {"year": "1914", "event": "Balkan big-power rivalry & Slavic nationalism trigger First World War."},
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "2. Liberalism, Conservatism & The Age of Revolutions",
+                    "blocks": [
+                        {
+                            "type": "table",
+                            "caption": "Liberal Nationalism vs Post-1815 Conservatism",
+                            "headers": ["Dimension", "Liberal Nationalism", "Conservatism (Vienna 1815)"],
+                            "rows": [
+                                ["Political Ideal", "Government by consent, constitution, parliament, equality before law", "Preserve monarchy, Church, social hierarchies, and autocratic order"],
+                                ["Economic View", "Free markets, abolish tariff barriers (Zollverein 1834)", "State-controlled boundaries around France to check expansion"],
+                                ["Key Figures", "Giuseppe Mazzini (Young Italy, Young Europe)", "Duke Metternich (Austrian Chancellor, host of Vienna)"],
+                            ],
+                        },
+                        {
+                            "type": "paragraph",
+                            "text": (
+                                "Romanticism emphasised folk songs, dances, and vernacular language (such as Polish under Russian rule) "
+                                "to build shared national sentiment beyond pure reason."
+                            ),
+                        },
+                    ],
+                },
+                {
+                    "heading": "3. Unification of Germany & Italy and Balkan Imperialism",
+                    "blocks": [
+                        {
+                            "type": "diagram",
+                            "title": "19th-Century European Unifications & Balkan Tensions",
+                            "diagram_key": "europe_unification",
+                            "caption": "Regional progression across France, Prussia/Germany, Italy, and the Balkans (1789–1914).",
+                        },
+                        {
+                            "type": "table",
+                            "caption": "Comparison: Unification of Germany vs Italy",
+                            "headers": ["Feature", "Germany (1871)", "Italy (1861)"],
+                            "rows": [
+                                ["Chief Architect", "Otto von Bismarck (Prussian Chief Minister)", "Count Cavour (Sardinia-Piedmont) + Garibaldi + Mazzini"],
+                                ["Strategy / Wars", "3 wars over 7 years vs Denmark, Austria, France", "Alliance with France vs Austria (1859); Red Shirts in South (1860)"],
+                                ["Proclaimed Monarch", "Kaiser William I at Versailles (Jan 1871)", "King Victor Emmanuel II (1861)"],
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "4. Visualising the Nation: Marianne & Germania",
+                    "blocks": [
+                        {
+                            "type": "diagram",
+                            "title": "Allegories of France & Germany",
+                            "diagram_key": "marianne_germania",
+                            "caption": "Personification of abstract nation-states as female allegories.",
+                        },
+                        {
+                            "type": "table",
+                            "caption": "Attributes of Germania & Their Meanings",
+                            "headers": ["Attribute", "Significance"],
+                            "rows": [
+                                ["Broken chains", "Being freed"],
+                                ["Breastplate with eagle", "Symbol of the German empire — strength"],
+                                ["Crown of oak leaves", "Heroism"],
+                                ["Sword & Olive branch", "Readiness to fight & willingness to make peace"],
+                                ["Black, red and gold tricolour", "Flag of the liberal-nationalists in 1848 (banned by Dukes of 1848)"],
+                                ["Rays of the rising sun", "Beginning of a new era"],
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "5. Important Historical Terms & Concepts",
+                    "blocks": [
+                        {
+                            "type": "definition",
+                            "term": "Absolutist",
+                            "definition": "A monarchical government that was centralised, militarised, and repressive with no restraints on power.",
+                            "example": "Pre-1789 European monarchies.",
+                        },
+                        {
+                            "type": "definition",
+                            "term": "Plebiscite",
+                            "definition": "A direct vote by which all the people of a region are asked to accept or reject a proposal.",
+                            "example": "Used to ratify territorial/constitutional changes.",
+                        },
+                        {
+                            "type": "definition",
+                            "term": "Utopian Vision & Allegory",
+                            "definition": "Utopian refers to an ideal society unlikely to exist; Allegory expresses an abstract idea (liberty/nation) through a person or figure.",
+                            "example": "Frederic Sorrieu's 1848 print; Marianne and Germania.",
+                        },
+                    ],
+                },
+                {
+                    "heading": "6. CBSE Practice Questions (3M & 5M)",
+                    "blocks": [
+                        {
+                            "type": "qa",
+                            "marks": "3M",
+                            "question": "Explain political and economic liberalism in early 19th-century Europe.",
+                            "answer": (
+                                "1) Political Liberalism: Stood for individual freedom, equality before law, government by consent, and parliamentary constitution (initially limited to property-owning men).\n"
+                                "2) Economic Liberalism: Demanded freedom of markets and abolition of state-imposed restrictions on movement of goods and capital.\n"
+                                "3) Zollverein (1834): Prussian-led customs union that abolished tariff barriers and reduced currencies from over thirty to two."
+                            ),
+                        },
+                        {
+                            "type": "qa",
+                            "marks": "5M",
+                            "question": "Describe the process of German unification.",
+                            "answer": (
+                                "1) Failure of 1848: Liberal middle-class attempt at Frankfurt Parliament was crushed by monarchy, military, and Junkers.\n"
+                                "2) Prussian Leadership: Prussia took over leadership under Chief Minister Otto von Bismarck.\n"
+                                "3) Three Wars (7 Years): Prussia defeated Denmark, Austria, and France with army and bureaucracy.\n"
+                                "4) Proclamation (Jan 1871): Prussian King William I was proclaimed German Emperor in the Hall of Mirrors at Versailles.\n"
+                                "5) Consolidation: The new state modernised currency, banking, legal, and judicial systems across Germany."
+                            ),
+                        },
+                    ],
+                },
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def test_uploaded_pdf_regressions_and_academic_validation():
+    from pdf_engine.core.academic_validator import audit_study_document
+    from pdf_templates import parse_study_document
+
+    # 1. Science Life Processes regression fixture
+    sci_json = _life_processes_doc_json()
+    sci_doc = parse_study_document("Life Processes", sci_json)
+    sci_audit = audit_study_document(sci_doc)
+    assert sci_audit.ok, f"Life Processes academic audit failed: {sci_audit.issues}"
+
+    sci_bytes, sci_fname = build_study_pdf("Life Processes", sci_json)
+    assert sci_fname.endswith(".pdf")
+    sci_report = validate_pdf_bytes(sci_bytes)
+    assert sci_report.ok, f"Science regression failed: {sci_report.errors}"
+    doc = pymupdf.open(stream=sci_bytes, filetype="pdf")
+    p2_txt = doc[1].get_text("text")
+    assert "How to Revise This Chapter" in p2_txt
+    assert "38 ATP" not in "\n".join(p.get_text("text") for p in doc)
+    assert "SI Units Check" not in "\n".join(p.get_text("text") for p in doc)
+    doc.close()
+
+    # 2. SST Rise of Nationalism in Europe regression fixture (includes automatic NCERT fix for 'Dukes of 1848')
+    sst_json = _rise_of_nationalism_europe_doc_json()
+    sst_bytes, _ = build_study_pdf("The Rise of Nationalism in Europe", sst_json)
+    sst_report = validate_pdf_bytes(sst_bytes)
+    assert sst_report.ok, f"SST regression failed: {sst_report.errors}"
+    sst_pdf = pymupdf.open(stream=sst_bytes, filetype="pdf")
+    p3_hdr = sst_pdf[2].get_text("text").splitlines()[0]
+    assert "..." not in p3_hdr, f"Running header should not truncate with ellipses: {p3_hdr!r}"
+    full_sst = "\n".join(p.get_text("text") for p in sst_pdf)
+    assert "Dukes of 1848" not in full_sst
+    assert "Dukes of the German states" in full_sst
+    sst_pdf.close()
+
+    # 3. Verify academic validator catches original errors when present
+    flawed = parse_study_document(
+        "Life Processes",
+        json.dumps({
+            "title": "Life Processes",
+            "subject": "Science",
+            "sections": [{
+                "heading": "1. Intro",
+                "blocks": [
+                    {"type": "definition", "term": "Life Processes", "definition": "Essential functions.", "example": "Nutrition, Reproduction, Growth"},
+                    {"type": "reaction", "name": "Aerobic", "equation": "C6H12O6 + 6O2 -> 6CO2 + 6H2O + 38 ATP", "conditions": "O2"},
+                ],
+            }],
+        }),
+    )
+    flawed_audit = audit_study_document(flawed)
+    assert not flawed_audit.ok
+    assert len(flawed_audit.issues) >= 2

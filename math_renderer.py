@@ -164,11 +164,21 @@ def sanitize_latex(expr: str) -> str:
 
     # Expand \xrightarrow BEFORE \text/\mathrm so nested braces like \xrightarrow{\text{Sunlight}} are handled cleanly
     def _fmt_xrightarrow(label: str) -> str:
-        inner = re.sub(r"\\(?:text|mathrm|mathbf)\{([^{}]*)\}", r"\1", label).strip()
-        if not inner:
+        plain = re.sub(r"\\(?:text|mathrm|mathbf)\{([^{}]*)\}", r"\1", label).strip()
+        if not plain:
             return r"\longrightarrow"
-        spaced = re.sub(r"\s+", r"\\ ", inner)
-        return rf"\overset{{\mathrm{{{spaced}}}}}{{\longrightarrow}}"
+        tokens = re.split(r"(\s+|_\{?[^{}\s]+\}?|\^\{?[^{}\s]+\}?|[+,=])", plain)
+        out_toks: list[str] = []
+        for tok in tokens:
+            if not tok:
+                continue
+            if tok.isspace():
+                out_toks.append(r"\ ")
+            elif re.match(r"^[A-Za-z]+$", tok):
+                out_toks.append(rf"\mathrm{{{tok}}}")
+            else:
+                out_toks.append(tok)
+        return rf"\overset{{{''.join(out_toks)}}}{{\longrightarrow}}"
 
     cleaned = re.sub(
         r"\\xrightarrow\[[^\]]*\]\{((?:[^{}]|\{[^{}]*\})*)\}",
@@ -224,7 +234,11 @@ def sanitize_latex(expr: str) -> str:
 
 def _has_prose_words(sanitized: str) -> bool:
     """Return True if expression has multi-word English prose that mathtext would mash together."""
-    without_rm = re.sub(r"\\(?:mathrm|mathbf)\{[^{}]*\}", "", sanitized)
+    without_rm = sanitized
+    prev = None
+    while prev != without_rm:
+        prev = without_rm
+        without_rm = re.sub(r"\\(?:mathrm|mathbf)\{[^{}]*\}", "", without_rm)
     without_cmds = re.sub(r"\\[A-Za-z]+", "", without_rm)
     words = [w for w in re.findall(r"[A-Za-z]{2,}", without_cmds) if w not in _ALLOWED_MATH_FUNCS]
     return len(words) >= 2
