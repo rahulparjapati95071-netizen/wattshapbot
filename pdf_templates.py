@@ -1,4 +1,4 @@
-"""Structured CBSE Study Material schema, subject themes, and JSON/Markdown parser."""
+"""Structured CBSE Study Material schema, subject detection, and JSON/Markdown parser."""
 
 from __future__ import annotations
 
@@ -14,22 +14,32 @@ RGB = tuple[int, int, int]
 
 @dataclass(frozen=True)
 class PDFPalette:
-    """Consistent Navy Blue, Royal Blue, and Cyan educational colour palette."""
+    """Academic Navy (#142B4F), Royal Blue (#2563EB), and Teal (#0D9488) palette."""
 
-    navy: RGB = (15, 23, 42)          # #0F172A - Header banner, primary titles
-    royal_blue: RGB = (29, 78, 216)   # #1D4ED8 - H2 headings, primary accents
-    cyan: RGB = (8, 145, 178)         # #0891B2 - Subtle cyan highlights, badges
-    cyan_soft: RGB = (236, 254, 255)  # #ECFEFF - Reaction / highlight tint
-    ice_blue: RGB = (239, 246, 255)   # #EFF6FF - Definition / Q&A header tint
-    card_bg: RGB = (248, 250, 252)    # #F8FAFC - Formula / card background
-    alt_row: RGB = (241, 245, 249)    # #F1F5F9 - Table alternating row
+    navy: RGB = (20, 43, 79)          # #142B4F - Primary
+    royal_blue: RGB = (37, 99, 235)   # #2563EB - Secondary
+    teal: RGB = (13, 148, 136)        # #0D9488 - Accent
+    cyan: RGB = (13, 148, 136)        # Backward-compat alias to Teal accent
+    white: RGB = (255, 255, 255)      # #FFFFFF - Background
+    light_bg: RGB = (241, 245, 249)   # #F1F5F9 - Light section background
+    card_bg: RGB = (248, 250, 252)    # #F8FAFC - Subtle card fill
+    ice_blue: RGB = (239, 246, 255)   # #EFF6FF - Soft blue tint
+    teal_soft: RGB = (240, 253, 250)  # #F0FDFA - Soft teal tint
+    cyan_soft: RGB = (240, 253, 250)  # Backward-compat alias
+    alt_row: RGB = (241, 245, 249)    # #F1F5F9 - Alternating table row
     border: RGB = (203, 213, 225)     # #CBD5E1 - Subtle borders
-    text: RGB = (30, 41, 59)          # #1E293B - Body text
-    muted: RGB = (100, 116, 139)      # #64748B - Captions / footers
-    white: RGB = (255, 255, 255)
+    text: RGB = (30, 41, 59)          # #1E293B - Main text
+    muted: RGB = (100, 116, 139)      # #64748B - Secondary text
+    warning: RGB = (220, 38, 38)      # #DC2626 - Important warning
+    warning_soft: RGB = (254, 242, 242)  # #FEF2F2 - Soft warning tint
 
 
 PALETTE = PDFPalette()
+
+
+@dataclass(frozen=True)
+class SubheadingBlock:
+    title: str
 
 
 @dataclass(frozen=True)
@@ -54,6 +64,7 @@ class FormulaBlock:
     name: str
     latex: str
     note: str = ""
+    eq_number: str = ""
 
 
 @dataclass(frozen=True)
@@ -85,11 +96,33 @@ class GrammarRuleBlock:
 
 
 @dataclass(frozen=True)
+class LetterFormatBlock:
+    title: str
+    sender: str = ""
+    date: str = ""
+    receiver: str = ""
+    subject: str = ""
+    salutation: str = "Sir/Madam,"
+    body: list[str] = field(default_factory=list)
+    sign_off: str = "Yours sincerely,\n[Name]"
+
+
+@dataclass(frozen=True)
+class DiagramBlock:
+    title: str
+    diagram_key: str = ""
+    caption: str = ""
+    labels: list[str] = field(default_factory=list)
+    image_data_uri: str = ""
+
+
+@dataclass(frozen=True)
 class QABlock:
     question: str
     answer: str
     marks: str = ""
     formula: str = ""
+    steps: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -98,8 +131,21 @@ class ExamTipBlock:
     content: str
 
 
+@dataclass(frozen=True)
+class WarningBlock:
+    title: str
+    content: str
+
+
+@dataclass(frozen=True)
+class RevisionBoxBlock:
+    title: str
+    points: list[str]
+
+
 ContentBlock = (
-    ParagraphBlock
+    SubheadingBlock
+    | ParagraphBlock
     | BulletBlock
     | DefinitionBlock
     | FormulaBlock
@@ -107,8 +153,12 @@ ContentBlock = (
     | TableBlock
     | TimelineBlock
     | GrammarRuleBlock
+    | LetterFormatBlock
+    | DiagramBlock
     | QABlock
     | ExamTipBlock
+    | WarningBlock
+    | RevisionBoxBlock
 )
 
 
@@ -125,6 +175,7 @@ class StudyDocument:
     document_type: str
     overview: str = ""
     sections: list[StudySection] = field(default_factory=list)
+    sub_discipline: str = ""
 
 
 _SUBJECT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
@@ -148,9 +199,31 @@ _SUBJECT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
     (
         "Social Science",
         (
-            "social", "sst", "history", "geography", "civics", "economics", "nationalism",
-            "gandhi", "revolution", "industrialisation", "resource", "agriculture",
-            "federalism", "democracy", "power sharing", "money and credit", "globalisation",
+            "social", "sst", "history", "geography", "civics", "political science",
+            "economics", "nationalism", "gandhi", "revolution", "industrialisation",
+            "resource", "agriculture", "federalism", "democracy", "power sharing",
+            "money and credit", "globalisation", "भारत में राष्ट्रवाद", "राजनीतिक दल",
+            "संसाधन एवं विकास", "लोकतंत्र", "सत्ता की साझेदारी",
+        ),
+    ),
+    (
+        "Information Technology",
+        (
+            "information technology", "it 402", "digital documentation", "electronic spreadsheet",
+            "database management", "dbms", "sql", "libreoffice", "employability skills",
+        ),
+    ),
+    (
+        "Computer Applications",
+        (
+            "computer application", "html", "css", "cyber ethics", "networking",
+            "internet basics", "e-commerce", "python programming",
+        ),
+    ),
+    (
+        "Sanskrit",
+        (
+            "sanskrit", "संस्कृत", "shemushi", "शेमुषी", "sandhi", "सन्धि", "प्रत्यय", "अव्यय",
         ),
     ),
     (
@@ -158,6 +231,7 @@ _SUBJECT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
         (
             "hindi", "alankar", "ras", "samas", "vakya", "pad parichay", "kshitij",
             "kritika", "sparsh", "sanchayan", "मुहावरे", "अलंकार", "समास", "रस", "हिंदी",
+            "पद परिचय", "वाक्य", "व्याकरण", "सूरदास", "तुलसीदास",
         ),
     ),
     (
@@ -165,7 +239,7 @@ _SUBJECT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
         (
             "english", "grammar", "tense", "modal", "determiner", "reported speech",
             "letter", "analytical paragraph", "first flight", "footprints", "lencho",
-            "nelson mandela", "poem", "comprehension",
+            "nelson mandela", "poem", "comprehension", "extract",
         ),
     ),
 ]
@@ -175,38 +249,65 @@ def detect_subject(topic: str, content: str = "", explicit: str = "") -> str:
     """Detect CBSE Class 10 subject from explicit value, topic, or content."""
     if explicit and explicit.strip():
         clean = explicit.strip()
-        if clean.lower() in {"math", "maths", "mathematics"}:
+        lowered = clean.lower()
+        if lowered in {"math", "maths", "mathematics", "mathematics (standard)", "maths standard"}:
             return "Mathematics"
-        if clean.lower() in {"sst", "social science", "social studies"}:
+        if lowered in {"sst", "social science", "social studies"}:
             return "Social Science"
+        if lowered in {"it", "information technology", "it (402)"}:
+            return "Information Technology"
+        if lowered in {"ca", "computer applications", "computer"}:
+            return "Computer Applications"
         return clean
 
-    combined = f"{topic} {content[:500]}".lower()
-    if re.search(r"[\u0900-\u097f]", combined):
-        return "Hindi"
-
+    combined = f"{topic} {content[:700]}".lower()
     for subject, keywords in _SUBJECT_KEYWORDS:
         if any(kw in combined for kw in keywords):
             return subject
+
+    if re.search(r"[\u0900-\u097f]", combined):
+        return "Hindi"
     return "CBSE Class 10"
 
 
+def detect_sub_discipline(subject: str, topic: str, content: str = "") -> str:
+    """Detect optional subject sub-discipline (e.g., History/Geography/Civics/Economics or Physics/Chemistry/Biology)."""
+    combined = f"{topic} {content[:600]}".lower()
+    if subject == "Social Science":
+        if any(k in combined for k in ("history", "nationalism", "gandhi", "revolution", "print culture", "राष्ट्रवाद")):
+            return "History"
+        if any(k in combined for k in ("geography", "resource", "agriculture", "mineral", "manufacturing", "संसाधन")):
+            return "Geography"
+        if any(k in combined for k in ("civics", "political", "federalism", "power sharing", "democracy", "राजनीतिक", "सत्ता")):
+            return "Political Science"
+        if any(k in combined for k in ("economics", "development", "money", "credit", "globalisation", "sectors")):
+            return "Economics"
+    elif subject == "Science":
+        if any(k in combined for k in ("physics", "ohm", "light", "mirror", "lens", "electricity", "magnetic", "prism")):
+            return "Physics"
+        if any(k in combined for k in ("chemistry", "reaction", "acid", "base", "salt", "metal", "carbon", "nahco", "co2")):
+            return "Chemistry"
+        if any(k in combined for k in ("biology", "photosynthesis", "heart", "respiration", "life process", "heredity", "reproduction")):
+            return "Biology"
+    return ""
+
+
 def detect_document_type(topic: str, explicit: str = "") -> str:
-    """Classify the PDF type (Formula Sheet, Revision Guide, Question Bank, or Study Notes)."""
+    """Classify the PDF type (Formula Sheet, Revision Notes, Question Bank, or Complete Notes)."""
     if explicit and explicit.strip():
         return explicit.strip()
     lowered = (topic or "").lower()
     if "formula" in lowered:
         return "Formula Sheet"
-    if "pyq" in lowered or "question" in lowered or "test" in lowered or "mcq" in lowered:
+    if "pyq" in lowered or "question" in lowered or "test" in lowered or "mcq" in lowered or "bank" in lowered:
         return "Question Bank"
     if "revision" in lowered or "summary" in lowered or "cheat" in lowered:
-        return "Revision Guide"
+        return "Revision Notes"
     return "Study Notes"
 
 
 def clean_inline_prose(text: str) -> str:
-    """Clean inline markdown, HTML breaks, and $...$ math inside prose text."""
+    """Clean inline markdown, HTML breaks, and $...$ math inside prose text while preserving Unicode & Devanagari."""
     out = (text or "").strip()
     if not out:
         return ""
@@ -215,9 +316,10 @@ def clean_inline_prose(text: str) -> str:
     out = re.sub(r"\$([^$\n]+)\$", lambda m: latex_to_clean_unicode(m.group(1)), out)
     if "\\" in out:
         out = latex_to_clean_unicode(out)
-    out = re.sub(r"\b([A-Za-z])_n\b", r"\1ₙ", out)
-    out = out.replace("^{2}", "²").replace("^2", "²")
-    out = out.replace("^{3}", "³").replace("^3", "³")
+    else:
+        # Handle bare superscripts/subscripts like a_n, H_2O, 10^{-3}, x^2 even without backslashes
+        out = latex_to_clean_unicode(out) if re.search(r"_[0-9{ni]|\^[0-9{ni\-+]", out) else out
+
     out = re.sub(r"\^\s*°", "°", out)
     out = re.sub(r"\*+([^*\n]+)\*+", r"\1", out)
     out = out.replace("*", "")
@@ -265,7 +367,6 @@ def _repair_truncated_json_doc(candidate: str) -> dict[str, Any] | None:
                     sections.append(obj)
                 pos = end_idx
             except json.JSONDecodeError:
-                # Try recovering complete blocks inside a truncated final section
                 rem = fixed[next_brace:]
                 blk_pos = rem.find('"blocks"')
                 if blk_pos != -1:
@@ -299,6 +400,7 @@ def _repair_truncated_json_doc(candidate: str) -> dict[str, Any] | None:
     return {
         "title": _extract_str("title"),
         "subject": _extract_str("subject"),
+        "sub_discipline": _extract_str("sub_discipline"),
         "document_type": _extract_str("document_type"),
         "overview": _extract_str("overview") or _extract_str("intro"),
         "sections": sections,
@@ -322,6 +424,10 @@ def _try_parse_json_doc(raw: str) -> dict[str, Any] | None:
 
 def _block_from_dict(item: dict[str, Any]) -> ContentBlock | None:
     btype = str(item.get("type", "")).lower().strip()
+    if btype in {"subheading", "h3"}:
+        title = clean_inline_prose(str(item.get("title") or item.get("text") or ""))
+        return SubheadingBlock(title) if title else None
+
     if btype == "paragraph":
         txt = clean_inline_prose(str(item.get("text") or item.get("content") or ""))
         return ParagraphBlock(txt) if txt else None
@@ -341,7 +447,8 @@ def _block_from_dict(item: dict[str, Any]) -> ContentBlock | None:
         name = clean_inline_prose(str(item.get("name") or item.get("title") or "Key Formula"))
         latex = str(item.get("latex") or item.get("formula") or "").strip()
         note = clean_inline_prose(str(item.get("note") or item.get("meaning") or ""))
-        return FormulaBlock(name, latex, note) if latex else None
+        eq_num = clean_inline_prose(str(item.get("eq_number") or ""))
+        return FormulaBlock(name, latex, note, eq_num) if latex else None
 
     if btype == "reaction":
         name = clean_inline_prose(str(item.get("name") or item.get("title") or "Chemical Reaction"))
@@ -373,24 +480,59 @@ def _block_from_dict(item: dict[str, Any]) -> ContentBlock | None:
         examples = [clean_inline_prose(str(e)) for e in (item.get("examples") or []) if str(e).strip()]
         return GrammarRuleBlock(rule, structure, examples) if rule else None
 
+    if btype in {"letter", "letter_format"}:
+        title = clean_inline_prose(str(item.get("title") or "Formal Letter Format"))
+        body = [clean_inline_prose(str(p)) for p in (item.get("body") or []) if str(p).strip()]
+        return LetterFormatBlock(
+            title=title,
+            sender=clean_inline_prose(str(item.get("sender", ""))),
+            date=clean_inline_prose(str(item.get("date", ""))),
+            receiver=clean_inline_prose(str(item.get("receiver", ""))),
+            subject=clean_inline_prose(str(item.get("subject", ""))),
+            salutation=clean_inline_prose(str(item.get("salutation", "Sir/Madam,"))),
+            body=body,
+            sign_off=clean_inline_prose(str(item.get("sign_off", "Yours sincerely,\n[Name]"))),
+        )
+
+    if btype in {"diagram", "image"}:
+        title = clean_inline_prose(str(item.get("title") or item.get("caption") or "Diagram"))
+        diagram_key = str(item.get("diagram_key") or item.get("key") or title).strip()
+        caption = clean_inline_prose(str(item.get("caption", "")))
+        labels = [clean_inline_prose(str(lb)) for lb in (item.get("labels") or []) if str(lb).strip()]
+        data_uri = str(item.get("image_data_uri") or item.get("data_uri") or "").strip()
+        return DiagramBlock(title, diagram_key, caption, labels, data_uri)
+
     if btype in {"qa", "question", "solved_example"}:
         q = clean_inline_prose(str(item.get("question", "")))
         a = clean_inline_prose(str(item.get("answer") or item.get("solution") or ""))
         marks = clean_inline_prose(str(item.get("marks", "")))
         formula = str(item.get("formula") or item.get("latex") or "").strip()
-        return QABlock(q, a, marks, formula) if (q and a) else None
+        steps = [clean_inline_prose(str(s)) for s in (item.get("steps") or []) if str(s).strip()]
+        return QABlock(q, a, marks, formula, steps) if (q and (a or steps)) else None
 
     if btype in {"exam_tip", "tip"}:
         title = clean_inline_prose(str(item.get("title", "Examiner Tip")))
         content = clean_inline_prose(str(item.get("content") or item.get("text") or ""))
         return ExamTipBlock(title, content) if content else None
 
+    if btype in {"warning", "mistake", "caution"}:
+        title = clean_inline_prose(str(item.get("title", "Common Mistake to Avoid")))
+        content = clean_inline_prose(str(item.get("content") or item.get("text") or ""))
+        return WarningBlock(title, content) if content else None
+
+    if btype in {"revision", "revision_box", "summary"}:
+        title = clean_inline_prose(str(item.get("title", "Quick Revision Summary")))
+        pts = [clean_inline_prose(str(p)) for p in (item.get("points") or item.get("items") or []) if str(p).strip()]
+        return RevisionBoxBlock(title, pts) if pts else None
+
     return None
 
 
 def _parse_json_to_study_doc(topic: str, data: dict[str, Any]) -> StudyDocument:
     title = clean_inline_prose(str(data.get("title") or topic))
-    subject = detect_subject(title, json.dumps(data)[:400], str(data.get("subject", "")))
+    raw_preview = json.dumps(data, ensure_ascii=False)[:600]
+    subject = detect_subject(title, raw_preview, str(data.get("subject", "")))
+    sub_disc = clean_inline_prose(str(data.get("sub_discipline", ""))) or detect_sub_discipline(subject, title, raw_preview)
     doc_type = detect_document_type(title, str(data.get("document_type", "")))
     overview = clean_inline_prose(str(data.get("overview") or data.get("intro") or ""))
 
@@ -406,7 +548,6 @@ def _parse_json_to_study_doc(topic: str, data: dict[str, Any]) -> StudyDocument:
                 if blk is not None:
                     blocks.append(blk)
 
-        # Also tolerate flat section schema (e.g., formula_group / step_by_step / question)
         if not blocks:
             blk = _block_from_dict(raw_sec)
             if blk is not None:
@@ -418,7 +559,7 @@ def _parse_json_to_study_doc(topic: str, data: dict[str, Any]) -> StudyDocument:
     if exam_tip:
         sections.append(StudySection("Board Exam Tip", [ExamTipBlock("Examiner Tip", exam_tip)]))
 
-    return StudyDocument(title, subject, doc_type, overview, sections)
+    return StudyDocument(title, subject, doc_type, overview, sections, sub_discipline=sub_disc)
 
 
 def _looks_like_formula_line(line: str) -> tuple[str, str] | None:
@@ -434,7 +575,7 @@ def _looks_like_formula_line(line: str) -> tuple[str, str] | None:
     ):
         return None
 
-    if re.search(r"\\(?:frac|sqrt|pm|times|cdot|alpha|beta|theta|pi|Sigma|rightarrow|xrightarrow)", stripped):
+    if re.search(r"\\(?:frac|sqrt|pm|times|cdot|alpha|beta|theta|pi|Sigma|rightarrow|xrightarrow|ce)", stripped):
         if ":" in stripped and stripped.index(":") < 42:
             name, expr = stripped.split(":", 1)
             return clean_inline_prose(name), expr.strip(" `*")
@@ -457,7 +598,6 @@ def _clean_document_title(topic: str, subject: str, doc_type: str) -> str:
     raw = clean_inline_prose(topic)
     if not raw:
         return f"CBSE Class 10 {subject} {doc_type}".strip()
-    # If topic looks like an informal prompt with typos (e.g. 'make a all formula in the my taex book'), tidy it
     if re.search(r"\b(make|create|taex|textbook|in\s+the\s+my)\b", raw, re.IGNORECASE):
         return f"CBSE Class 10 {subject} — {doc_type}".strip()
     return raw
@@ -466,6 +606,7 @@ def _clean_document_title(topic: str, subject: str, doc_type: str) -> str:
 def _parse_markdown_to_study_doc(topic: str, raw_text: str) -> StudyDocument:
     """Fallback parser that structures Markdown/plain study text into rich PDF blocks."""
     subject = detect_subject(topic, raw_text)
+    sub_disc = detect_sub_discipline(subject, topic, raw_text)
     doc_type = detect_document_type(topic)
     lines = (raw_text or "").splitlines()
 
@@ -510,16 +651,25 @@ def _parse_markdown_to_study_doc(topic: str, raw_text: str) -> StudyDocument:
                 current_section.blocks.append(TableBlock(headers, rows))
             continue
 
-        # Headings: ### Title or *Title* or numbered "1. Section"
-        h_match = re.match(r"^#{1,4}\s+(.+)$", stripped)
+        # Subheading ### or #### inside a section
+        sub_h = re.match(r"^#{3,4}\s+(.+)$", stripped)
+        if sub_h and (sections or current_section.blocks):
+            flush_bullets()
+            sub_txt = clean_inline_prose(sub_h.group(1))
+            if sub_txt:
+                current_section.blocks.append(SubheadingBlock(sub_txt))
+            idx += 1
+            continue
+
+        # Section Headings: # / ## Title or *Title* or numbered "1. Section"
+        h_match = re.match(r"^#{1,2}\s+(.+)$", stripped)
         star_heading = re.fullmatch(r"\*+(.+?)\*+", stripped)
-        num_heading = re.match(r"^(\d+\.\s+[A-Z][^\n:]{2,60})$", stripped)
+        num_heading = re.match(r"^(\d+\.\s+[^\n:]{2,60})$", stripped)
         if h_match or star_heading or num_heading:
             flush_bullets()
             heading_text = clean_inline_prose(
                 (h_match.group(1) if h_match else star_heading.group(1) if star_heading else num_heading.group(1))
             )
-            # Skip redundant top banner heading (e.g. 'CBSE Class 10 Maths Formulas (2026-27 NCERT Syllabus)')
             if not sections and not current_section.blocks and re.search(r"cbse\s+class\s+10", heading_text, re.IGNORECASE):
                 idx += 1
                 continue
@@ -543,7 +693,7 @@ def _parse_markdown_to_study_doc(topic: str, raw_text: str) -> StudyDocument:
         if formula_hit:
             flush_bullets()
             f_name, f_expr = formula_hit
-            if subject == "Science" and ("->" in f_expr or "→" in f_expr or "xrightarrow" in f_expr):
+            if subject == "Science" and ("->" in f_expr or "→" in f_expr or "xrightarrow" in f_expr or "\\ce" in f_expr):
                 current_section.blocks.append(ReactionBlock(f_name, f_expr))
             else:
                 current_section.blocks.append(FormulaBlock(f_name, f_expr))
@@ -577,6 +727,7 @@ def _parse_markdown_to_study_doc(topic: str, raw_text: str) -> StudyDocument:
         document_type=doc_type,
         overview=overview,
         sections=sections,
+        sub_discipline=sub_disc,
     )
 
 

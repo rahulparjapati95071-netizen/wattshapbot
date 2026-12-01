@@ -382,21 +382,27 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
         "Return ONLY valid JSON matching this schema (no markdown fences, no chat greetings, keep fields concise so JSON completes without truncation):\n"
         "{\n"
         '  "title": "Clean Formal Title (e.g. CBSE Class 10 Mathematics - Complete Formula Sheet)",\n'
-        '  "subject": "Mathematics | Science | Social Science | English | Hindi",\n'
-        '  "document_type": "Formula Sheet | Study Notes | Revision Guide | Question Bank",\n'
+        '  "subject": "Mathematics | Science | Social Science | English | Hindi | Information Technology | Computer Applications | Sanskrit",\n'
+        '  "sub_discipline": "Optional e.g. Physics | Chemistry | Biology | History | Geography | Political Science | Economics",\n'
+        '  "document_type": "Formula Sheet | Study Notes | Revision Notes | Question Bank",\n'
         '  "overview": "1-2 crisp academic overview sentences.",\n'
         '  "sections": [\n'
         "    {\n"
         '      "heading": "1. Section Title",\n'
         '      "blocks": [\n'
+        '        {"type": "subheading", "title": "Optional Subheading"},\n'
+        '        {"type": "paragraph", "text": "..."},\n'
         '        {"type": "definition", "term": "...", "definition": "...", "example": "..."},\n'
         '        {"type": "formula", "name": "Formula Name", "latex": "x = \\\\frac{-b \\\\pm \\\\sqrt{b^2 - 4ac}}{2a}", "note": "Short variable key"},\n'
         '        {"type": "reaction", "name": "Reaction Name", "equation": "6\\\\mathrm{CO}_2 + 6\\\\mathrm{H}_2\\\\mathrm{O} \\\\rightarrow \\\\mathrm{C}_6\\\\mathrm{H}_{12}\\\\mathrm{O}_6 + 6\\\\mathrm{O}_2", "conditions": "Sunlight, Chlorophyll", "explanation": "..."},\n'
+        '        {"type": "diagram", "title": "...", "diagram_key": "human_heart | photosynthesis | ohms_law | concave_mirror | right_triangle | parabola", "caption": "...", "labels": ["..."]},\n'
         '        {"type": "table", "caption": "...", "headers": ["Col1", "Col2"], "rows": [["a", "b"]]},\n'
         '        {"type": "timeline", "title": "...", "events": [{"year": "1919", "event": "..."}]},\n'
         '        {"type": "grammar", "rule": "...", "structure": "...", "examples": ["..."]},\n'
+        '        {"type": "letter", "title": "Formal Letter Format", "sender": "...", "date": "...", "receiver": "...", "subject": "...", "salutation": "...", "body": ["..."], "sign_off": "..."},\n'
         '        {"type": "bullets", "items": ["..."]},\n'
-        '        {"type": "qa", "marks": "3M", "question": "...", "formula": "", "answer": "..."},\n'
+        '        {"type": "qa", "marks": "3M", "question": "...", "formula": "", "steps": ["..."], "answer": "..."},\n'
+        '        {"type": "warning", "title": "Common Mistake", "content": "..."},\n'
         '        {"type": "exam_tip", "title": "Examiner Tip", "content": "..."}\n'
         "      ]\n"
         "    }\n"
@@ -405,10 +411,10 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
         "Strict rules:\n"
         "- In 'latex' fields, put ONLY pure math expressions (NO English prose like 'To find roots'); put labels in 'name'.\n"
         "- Never use \\left, \\right, or HTML tags like <br>. Always double-escape LaTeX backslashes in JSON.\n"
-        "- Mathematics: cover all key NCERT chapters concisely with 'formula' blocks (use \\frac, \\sqrt, \\pm, ^2, subscripts), a trig/mensuration 'table', and 2 solved 'qa' examples.\n"
-        "- Science: use 'definition', 'reaction', 'bullets', and 'qa' blocks.\n"
-        "- Social Science: use 'timeline', 'table', 'bullets', and 'qa' blocks.\n"
-        "- English/Hindi: use 'grammar', 'bullets', and 'qa' blocks (use Devanagari Unicode for Hindi).\n"
+        "- Mathematics: cover key NCERT concepts with 'formula' blocks (use \\frac, \\sqrt, \\pm, ^2, subscripts), a trig/stats/mensuration 'table', and solved 'qa' examples with 'steps'.\n"
+        "- Science: use 'definition', 'reaction', 'formula', 'diagram' (when relevant), 'bullets', and 'qa' blocks.\n"
+        "- Social Science: use 'timeline', 'table' (comparison tables), 'bullets', and short/long 'qa' blocks.\n"
+        "- English/Hindi: use 'grammar', 'letter' (for writing tasks), 'bullets', 'table', and 'qa' blocks (use proper Devanagari Unicode for Hindi).\n"
         "Keep every equation mathematically accurate and JSON compact."
     )
 

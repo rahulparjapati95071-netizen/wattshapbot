@@ -1,0 +1,593 @@
+"""Comprehensive PDF Engine tests across Mathematics, Science, SST, English, Hindi, and IT."""
+
+from __future__ import annotations
+
+import json
+from unittest.mock import patch
+
+import pymupdf
+
+from pdf_engine.core.pdf_validator import PDFValidationError, validate_pdf_bytes
+from pdf_generator import build_study_pdf
+from telegram_bot import extract_telegram_event, handle_telegram_event
+
+
+def _maths_doc_json() -> str:
+    return json.dumps(
+        {
+            "title": "CBSE Class 10 Mathematics (Standard) — Formulas, Trigonometry & Statistics",
+            "subject": "Mathematics",
+            "document_type": "Complete Notes",
+            "overview": (
+                "Comprehensive NCERT 2026–27 Mathematics guide covering Quadratic Equations, "
+                "Trigonometric Identities, Coordinate Geometry, Statistics, and solved Board PYQs."
+            ),
+            "sections": [
+                {
+                    "heading": "1. Quadratic Equations",
+                    "blocks": [
+                        {
+                            "type": "definition",
+                            "term": "Standard Quadratic Equation",
+                            "definition": "A second-degree polynomial equation in one variable x of the form ax² + bx + c = 0, where a, b, c ∈ R and a ≠ 0.",
+                            "example": "3x² - 4x - 4 = 0 (a = 3, b = -4, c = -4)",
+                        },
+                        {
+                            "type": "formula",
+                            "name": "Quadratic Equation & Discriminant",
+                            "latex": r"D = b^2 - 4ac",
+                            "note": "D > 0: two distinct real roots; D = 0: two equal real roots; D < 0: no real roots.",
+                        },
+                        {
+                            "type": "formula",
+                            "name": "Quadratic Formula (Sridharacharya Formula)",
+                            "latex": r"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}",
+                            "note": "Applicable whenever D ≥ 0.",
+                        },
+                        {
+                            "type": "diagram",
+                            "title": "Discriminant and Nature of Roots",
+                            "diagram_key": "parabola",
+                            "caption": "Graphical interpretation of D > 0, D = 0, and D < 0.",
+                        },
+                    ],
+                },
+                {
+                    "heading": "2. Trigonometry & Coordinate Geometry",
+                    "blocks": [
+                        {
+                            "type": "formula",
+                            "name": "Fundamental Trigonometric Identity",
+                            "latex": r"\sin^2\theta + \cos^2\theta = 1",
+                            "note": "Valid for all angles 0° ≤ θ ≤ 90°.",
+                        },
+                        {
+                            "type": "formula",
+                            "name": "Distance Formula",
+                            "latex": r"PQ = \sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2}",
+                            "note": "Distance between P(x₁, y₁) and Q(x₂, y₂) in Cartesian plane.",
+                        },
+                        {
+                            "type": "diagram",
+                            "title": "Right Triangle Trigonometric Ratios",
+                            "diagram_key": "right_triangle",
+                            "caption": "Opposite, Adjacent, and Hypotenuse relative to angle θ.",
+                        },
+                        {
+                            "type": "table",
+                            "caption": "Standard Trigonometric Values (0° to 90°)",
+                            "headers": ["Ratio", "0°", "30°", "45°", "60°", "90°"],
+                            "rows": [
+                                ["sin θ", "0", "1/2", "1/√2", "√3/2", "1"],
+                                ["cos θ", "1", "√3/2", "1/√2", "1/2", "0"],
+                                ["tan θ", "0", "1/√3", "1", "√3", "Not Defined"],
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "3. Statistics & Probability",
+                    "blocks": [
+                        {
+                            "type": "formula",
+                            "name": "Mean of Grouped Data (Direct Method)",
+                            "latex": r"\bar{x} = \frac{\Sigma f_i x_i}{\Sigma f_i}",
+                            "note": "xᵢ is class mark = (Upper Limit + Lower Limit) / 2.",
+                        },
+                        {
+                            "type": "formula",
+                            "name": "Probability of an Event E",
+                            "latex": r"P(E) = \frac{\text{Number of favourable outcomes}}{\text{Total number of possible outcomes}}",
+                            "note": "0 ≤ P(E) ≤ 1 and P(E) + P(not E) = 1.",
+                        },
+                        {
+                            "type": "table",
+                            "caption": "Sample Grouped Frequency Distribution",
+                            "headers": ["Class Interval", "Frequency (fᵢ)", "Class Mark (xᵢ)", "fᵢxᵢ"],
+                            "rows": [
+                                ["0–10", "4", "5", "20"],
+                                ["10–20", "6", "15", "90"],
+                                ["20–30", "10", "25", "250"],
+                                ["Total", "Σfᵢ = 20", "-", "Σfᵢxᵢ = 360"],
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "4. Step-by-Step Solved Board Questions",
+                    "blocks": [
+                        {
+                            "type": "qa",
+                            "marks": "3M",
+                            "question": "Find the roots of 2x² - 7x + 3 = 0 using the quadratic formula.",
+                            "formula": r"x = \frac{7 \pm \sqrt{(-7)^2 - 4(2)(3)}}{2(2)} = \frac{7 \pm 5}{4}",
+                            "steps": [
+                                "Compare with ax² + bx + c = 0: a = 2, b = -7, c = 3.",
+                                "Calculate Discriminant: D = (-7)² - 4(2)(3) = 49 - 24 = 25 > 0.",
+                                "Substitute into formula: x = (7 ± 5) / 4, giving x = 12/4 = 3 or x = 2/4 = 1/2.",
+                            ],
+                            "answer": "The roots are x = 3 and x = 1/2.",
+                        },
+                        {
+                            "type": "warning",
+                            "title": "Common Mistake in Trigonometry",
+                            "content": "Never cancel θ or divide sin(A + B) as sin A + sin B. Also remember sin²θ means (sin θ)², not sin(θ²).",
+                        },
+                    ],
+                },
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _science_doc_json() -> str:
+    return json.dumps(
+        {
+            "title": "CBSE Class 10 Science — Chemical Equations, Electricity & Life Processes",
+            "subject": "Science",
+            "sub_discipline": "Physics, Chemistry & Biology",
+            "document_type": "Complete Notes",
+            "overview": (
+                "High-yield Class 10 Science notes integrating Chemistry reactions, Physics laws & SI units, "
+                "labeled Biology/Physics diagrams, and solved board numericals."
+            ),
+            "sections": [
+                {
+                    "heading": "1. Chemical Reactions & Salts",
+                    "blocks": [
+                        {
+                            "type": "definition",
+                            "term": "Baking Soda & Washing Soda",
+                            "definition": "Baking soda is sodium hydrogencarbonate (NaHCO₃), while washing soda is sodium carbonate decahydrate (Na₂CO₃·10H₂O).",
+                            "example": "NaHCO₃ is used in antacids and fire extinguishers; Na₂CO₃·10H₂O removes permanent hardness of water.",
+                        },
+                        {
+                            "type": "reaction",
+                            "name": "Photosynthesis Reaction",
+                            "equation": r"6\mathrm{CO}_2 + 6\mathrm{H}_2\mathrm{O} \xrightarrow{\text{Sunlight}} \mathrm{C}_6\mathrm{H}_{12}\mathrm{O}_6 + 6\mathrm{O}_2",
+                            "conditions": "Sunlight & Chlorophyll",
+                            "explanation": "Green plants convert CO₂ and H₂O into glucose (C₆H₁₂O₆) and release O₂.",
+                        },
+                        {
+                            "type": "reaction",
+                            "name": "Thermal Decomposition of Baking Soda",
+                            "equation": r"\ce{2NaHCO3 -> Na2CO3 + H2O + CO2}",
+                            "conditions": "Heat (Δ)",
+                            "explanation": "Recrystallisation of sodium carbonate gives washing soda: Na₂CO₃ + 10H₂O → Na₂CO₃·10H₂O.",
+                        },
+                        {
+                            "type": "diagram",
+                            "title": "Photosynthesis in Chloroplast",
+                            "diagram_key": "photosynthesis",
+                            "caption": "Inputs, light conversion, and glucose/oxygen output in leaf chloroplast.",
+                        },
+                    ],
+                },
+                {
+                    "heading": "2. Electricity & Ray Optics (Physics)",
+                    "blocks": [
+                        {
+                            "type": "formula",
+                            "name": "Ohm's Law",
+                            "latex": r"V = IR",
+                            "note": "V = Potential difference (Volt, V), I = Current (Ampere, A), R = Resistance (Ohm, Ω).",
+                        },
+                        {
+                            "type": "formula",
+                            "name": "Mirror Formula & Magnification",
+                            "latex": r"\frac{1}{f} = \frac{1}{v} + \frac{1}{u}",
+                            "note": "Follow New Cartesian Sign Convention strictly.",
+                        },
+                        {
+                            "type": "diagram",
+                            "title": "Ohm's Law Circuit Diagram",
+                            "diagram_key": "ohms_law",
+                            "caption": "Ammeter connected in series and Voltmeter in parallel across R.",
+                        },
+                        {
+                            "type": "table",
+                            "caption": "Essential Class 10 Physics Quantities & SI Units",
+                            "headers": ["Physical Quantity", "Symbol", "Formula", "SI Unit"],
+                            "rows": [
+                                ["Electric Current", "I", "I = Q / t", "Ampere (A)"],
+                                ["Resistance", "R", "R = V / I", "Ohm (Ω)"],
+                                ["Electric Power", "P", "P = VI = I²R", "Watt (W)"],
+                                ["Power of Lens", "P", "P = 1 / f (in m)", "Dioptre (D)"],
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "3. Human Circulatory System & Numericals",
+                    "blocks": [
+                        {
+                            "type": "diagram",
+                            "title": "Human Heart — Double Circulation",
+                            "diagram_key": "human_heart",
+                            "caption": "Four-chambered heart showing septum separating oxygenated and deoxygenated blood.",
+                        },
+                        {
+                            "type": "qa",
+                            "marks": "3M",
+                            "question": "An electric heater draws a current of 5 A from a 220 V supply. Find its resistance and power.",
+                            "formula": r"R = \frac{V}{I} = \frac{220}{5} = 44\,\Omega",
+                            "steps": [
+                                "Given: V = 220 V, I = 5 A.",
+                                "Using Ohm's Law: R = V / I = 220 / 5 = 44 Ω.",
+                                "Power P = V × I = 220 × 5 = 1100 W = 1.1 kW.",
+                            ],
+                            "answer": "Resistance = 44 Ω, Power = 1100 W (1.1 kW).",
+                        },
+                    ],
+                },
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _sst_doc_json() -> str:
+    return json.dumps(
+        {
+            "title": "Social Science (SST) — Nationalism, Resources, Power Sharing & Development",
+            "subject": "Social Science",
+            "sub_discipline": "History, Geography, Pol. Sci. & Economics",
+            "document_type": "Revision Notes",
+            "overview": (
+                "Integrated CBSE Class 10 SST revision material with chronological timelines, "
+                "comparison tables, bilingual English-Hindi NCERT terms, and board answers."
+            ),
+            "sections": [
+                {
+                    "heading": "1. History: Nationalism in India (भारत में राष्ट्रवाद)",
+                    "blocks": [
+                        {
+                            "type": "paragraph",
+                            "text": (
+                                "Modern nationalism in India (भारत में राष्ट्रवाद) grew closely connected to the anti-colonial "
+                                "struggle against British rule. Mahatma Gandhi introduced Satyagraha—emphasizing truth and "
+                                "non-violent mass mobilisation—to unite diverse social groups across India."
+                            ),
+                        },
+                        {
+                            "type": "timeline",
+                            "title": "Key Events of the Indian Freedom Struggle (1915–1942)",
+                            "events": [
+                                {"year": "1915", "event": "Mahatma Gandhi returned to India from South Africa."},
+                                {"year": "1917–18", "event": "Champaran, Kheda, and Ahmedabad mill worker Satyagrahas."},
+                                {"year": "1919", "event": "Rowlatt Act & Jallianwala Bagh Massacre (13 April 1919)."},
+                                {"year": "1920–22", "event": "Non-Cooperation & Khilafat Movement; Chauri Chaura incident."},
+                                {"year": "1930", "event": "Purna Swaraj pledge & Dandi Salt March (Civil Disobedience)."},
+                                {"year": "1931", "event": "Gandhi-Irwin Pact and Second Round Table Conference."},
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "2. Geography & Political Science Comparisons",
+                    "blocks": [
+                        {
+                            "type": "table",
+                            "caption": "Comparison: Alluvial Soil vs Black Soil (संसाधन एवं विकास)",
+                            "headers": ["Feature", "Alluvial Soil (जलोढ़ मृदा)", "Black Soil (काली मृदा / रेगुर)"],
+                            "rows": [
+                                ["Formation", "Deposited by Indus, Ganga & Brahmaputra rivers", "Weathering of basaltic lava rocks in Deccan Trap"],
+                                ["Key Crops", "Rice, wheat, sugarcane, pulses", "Cotton (ideal), groundnut, tobacco"],
+                                ["Nutrients", "Rich in potash, phosphoric acid & lime", "Rich in calcium carbonate, magnesium, potash"],
+                            ],
+                        },
+                        {
+                            "type": "bullets",
+                            "items": [
+                                "Power Sharing (लोकतंत्र में सत्ता की साझेदारी): Horizontal (Legislature, Executive, Judiciary) and Vertical (Union, State, Local governments).",
+                                "Political Parties (राजनीतिक दल): Contest elections, form policies, run government or play constructive opposition.",
+                                "Economics — Credit & Collateral: Formal sector (Banks, Cooperatives supervised by RBI) vs Informal sector (Moneylenders).",
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "3. Important CBSE Board Questions",
+                    "blocks": [
+                        {
+                            "type": "qa",
+                            "marks": "5M",
+                            "question": "Why is power sharing desirable in a democracy? Explain prudential and moral reasons.",
+                            "answer": (
+                                "1) Prudential Reason: Power sharing reduces social conflict between communities, ensures political stability, "
+                                "and protects minority rights.\n"
+                                "2) Moral Reason: Power sharing is the very spirit of democracy because citizens have a right to be consulted "
+                                "on how they are governed."
+                            ),
+                        },
+                    ],
+                },
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _english_doc_json() -> str:
+    return json.dumps(
+        {
+            "title": "CBSE Class 10 English — Grammar, Formal Letter & Literature Notes",
+            "subject": "English",
+            "document_type": "Study Notes",
+            "overview": (
+                "Complete English Language & Literature revision covering Tenses, Reported Speech, "
+                "Formal Letter format, First Flight chapter summary, and extract-based Board Q&A."
+            ),
+            "sections": [
+                {
+                    "heading": "1. Literature Notes: A Letter to God (First Flight)",
+                    "blocks": [
+                        {
+                            "type": "subheading",
+                            "title": "Chapter Summary & Central Theme",
+                        },
+                        {
+                            "type": "paragraph",
+                            "text": (
+                                "Lencho, a hardworking farmer whose ripe corn crop is destroyed by a sudden hailstorm, "
+                                "places unquestioning faith in God and writes a letter asking for 100 pesos. Moved by his "
+                                "innocent conviction, the kind postmaster collects 70 pesos from colleagues and signs it 'God'."
+                            ),
+                        },
+                        {
+                            "type": "definition",
+                            "term": "Character Sketch: Lencho",
+                            "definition": "Simple, diligent, deeply faithful farmer who ironically suspects the very post-office employees who helped him.",
+                            "example": "Theme of situational irony: human kindness mistaken for dishonesty.",
+                        },
+                    ],
+                },
+                {
+                    "heading": "2. English Grammar & Reported Speech",
+                    "blocks": [
+                        {
+                            "type": "grammar",
+                            "rule": "Present Perfect Tense — Completed action connected to the present",
+                            "structure": "Subject + has / have + Past Participle (V₃) + Object",
+                            "examples": [
+                                "She has completed all NCERT sample papers.",
+                                "They have revised the entire syllabus twice.",
+                            ],
+                        },
+                        {
+                            "type": "table",
+                            "caption": "Reported Speech Tense & Time-Word Conversion",
+                            "headers": ["Direct Speech", "Indirect / Reported Speech", "Example"],
+                            "rows": [
+                                ["Simple Present (V₁)", "Simple Past (V₂)", "He said, 'I read.' -> He said that he read."],
+                                ["Present Continuous", "Past Continuous", "She said, 'I am writing.' -> She said she was writing."],
+                                ["will / can / may", "would / could / might", "'I will go' -> He said he would go."],
+                                ["today / tomorrow", "that day / the next day", "'See you tomorrow' -> ...the next day."],
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "3. Writing Skills: Formal Letter Format",
+                    "blocks": [
+                        {
+                            "type": "letter",
+                            "title": "Formal Letter to the Editor (5 Marks Format)",
+                            "sender": "24, Green Park Avenue\nNew Delhi – 110016",
+                            "date": "01 December 2026",
+                            "receiver": "The Editor\nThe Hindustan Times\nNew Delhi",
+                            "subject": "Need for Safe Pedestrian Crossings Near Schools",
+                            "salutation": "Sir/Madam,",
+                            "body": [
+                                "Through the columns of your esteemed newspaper, I wish to draw the attention of the municipal authorities towards the absence of zebra crossings and speed breakers outside major schools.",
+                                "Kindly publish this concern to prompt immediate installation of traffic signals and warning signboards.",
+                            ],
+                            "sign_off": "Yours sincerely,\nAarav Sharma",
+                        },
+                        {
+                            "type": "qa",
+                            "marks": "4M",
+                            "question": "Extract Q&A: Why did Lencho call the post office employees 'a bunch of crooks'?",
+                            "answer": "Lencho had asked God for 100 pesos but received only 70 pesos. Convinced that God could neither make a mistake nor deny his request, he concluded that the post office staff had stolen the remaining 30 pesos.",
+                        },
+                    ],
+                },
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def _hindi_doc_json() -> str:
+    return json.dumps(
+        {
+            "title": "कक्षा 10 हिंदी — भारत में राष्ट्रवाद, राजनीतिक दल एवं व्याकरण नोट्स",
+            "subject": "Hindi",
+            "document_type": "Study Notes",
+            "overview": (
+                "कक्षा 10 के लिए संपूर्ण देवनागरी अध्ययन सामग्री: भारत में राष्ट्रवाद, राजनीतिक दल, "
+                "संसाधन एवं विकास, लोकतंत्र में सत्ता की साझेदारी तथा अलंकार-समास व्याकरण।"
+            ),
+            "sections": [
+                {
+                    "heading": "1. प्रमुख अध्याय एवं अवधारणाएँ",
+                    "blocks": [
+                        {
+                            "type": "paragraph",
+                            "text": (
+                                "भारत में राष्ट्रवाद आधुनिक भारतीय इतिहास का महत्वपूर्ण अध्याय है। महात्मा गांधी ने "
+                                "सत्याग्रह और अहिंसा के माध्यम से असहयोग तथा सविनय अवज्ञा आंदोलनों का नेतृत्व किया। "
+                                "इसी प्रकार राजनीतिक दल लोकतंत्र की कार्यप्रणाली को सुचारु बनाते हैं और संसाधन एवं विकास "
+                                "तथा लोकतंत्र में सत्ता की साझेदारी नागरिकों के अधिकारों और सतत विकास को सुनिश्चित करते हैं।"
+                            ),
+                        },
+                        {
+                            "type": "definition",
+                            "term": "लोकतंत्र में सत्ता की साझेदारी",
+                            "definition": "जब शासन की शक्तियों का वितरण विधायिका, कार्यपालिका, न्यायपालिका तथा केंद्र, राज्य और स्थानीय स्तरों पर किया जाता है, तो उसे सत्ता की साझेदारी कहते हैं।",
+                            "example": "भारत में त्रिस्तरीय संघीय व्यवस्था (केंद्र, राज्य एवं पंचायती राज) इसका श्रेष्ठ उदाहरण है।",
+                        },
+                    ],
+                },
+                {
+                    "heading": "2. हिंदी व्याकरण — अलंकार एवं समास तालिका",
+                    "blocks": [
+                        {
+                            "type": "grammar",
+                            "rule": "अनुप्रास एवं श्लेष अलंकार (शब्दालंकार)",
+                            "structure": "वर्ण-आवृत्ति (अनुप्रास) अथवा एक शब्द के अनेक अर्थ (श्लेष)",
+                            "examples": [
+                                "अनुप्रास: तरनि तनूजा तट तमाल तरुवर बहु छाए।",
+                                "श्लेष: रहिमन पानी राखिए, बिन पानी सब सून।",
+                            ],
+                        },
+                        {
+                            "type": "table",
+                            "caption": "प्रमुख समास एवं उनके उदाहरण",
+                            "headers": ["समास का नाम", "परिभाषा", "उदाहरण (समस्त पद एवं विग्रह)"],
+                            "rows": [
+                                ["तत्पुरुष समास", "उत्तर पद प्रधान तथा कारक चिह्न का लोप", "राजपुत्र (राजा का पुत्र), देशभक्ति (देश के लिए भक्ति)"],
+                                ["द्वंद्व समास", "दोनों पद प्रधान, मध्य में 'और/या'", "माता-पिता (माता और पिता), सुख-दुख"],
+                                ["बहुव्रीहि समास", "कोई तीसरा विशेष अर्थ प्रधान", "पीतांबर (पीले हैं वस्त्र जिसके — श्रीकृष्ण)"],
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "heading": "3. बोर्ड परीक्षा हेतु महत्वपूर्ण प्रश्नोत्तर",
+                    "blocks": [
+                        {
+                            "type": "qa",
+                            "marks": "3M",
+                            "question": "संसाधन एवं विकास के अंतर्गत सतत पोषणीय विकास से क्या तात्पर्य है?",
+                            "answer": (
+                                "सतत पोषणीय विकास का अर्थ है ऐसा आर्थिक विकास जो पर्यावरण को बिना हानि पहुँचाए "
+                                "किया जाए तथा वर्तमान पीढ़ी की आवश्यकताओं की पूर्ति के साथ-साथ भावी पीढ़ियों की "
+                                "आवश्यकताओं से कोई समझौता न करे।"
+                            ),
+                        },
+                        {
+                            "type": "qa",
+                            "marks": "5M",
+                            "question": "राजनीतिक दल लोकतंत्र में कौन-कौन से प्रमुख कार्य करते हैं?",
+                            "answer": (
+                                "1) राजनीतिक दल चुनाव लड़ते हैं और नीतियाँ एवं कार्यक्रम जनता के सामने रखते हैं।\n"
+                                "2) विजयी दल सरकार का निर्माण व संचालन करता है तथा पराजित दल विपक्ष की भूमिका निभाता है।\n"
+                                "3) ये जनमत निर्माण करते हैं और सरकारी योजनाओं को नागरिकों तक पहुँचाते हैं।"
+                            ),
+                        },
+                    ],
+                },
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+
+def test_five_subjects_full_validation():
+    cases = [
+        ("Mathematics", _maths_doc_json(), ["Quadratic", "sin", "Standard Trigonometric Values"]),
+        ("Science", _science_doc_json(), ["Photosynthesis", "Ohm", "Human Heart"]),
+        ("Social Science", _sst_doc_json(), ["Nationalism in India", "Alluvial Soil", "भारत में राष्ट्रवाद"]),
+        ("English", _english_doc_json(), ["Lencho", "Reported Speech", "Aarav Sharma"]),
+        ("Hindi", _hindi_doc_json(), ["भारत में राष्ट्रवाद", "संसाधन एवं विकास", "लोकतंत्र में सत्ता की साझेदारी"]),
+    ]
+
+    for subj_name, payload, expected_tokens in cases:
+        pdf_bytes, filename = build_study_pdf(f"{subj_name} Study Notes", payload)
+        assert filename.endswith(".pdf")
+        report = validate_pdf_bytes(pdf_bytes)
+        assert report.ok, f"{subj_name} validation failed: {report.errors}"
+        assert report.page_count >= 3, f"{subj_name} should have Cover + TOC + Content pages"
+
+        doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+        full_text = "\n".join(page.get_text("text") for page in doc)
+        assert "Table of Contents" in doc[1].get_text("text") or "विषय-सूची" in doc[1].get_text("text")
+        for tok in expected_tokens:
+            assert tok in full_text, f"Missing token {tok!r} in {subj_name} PDF"
+        doc.close()
+
+
+def test_generic_subject_extensibility():
+    it_doc = json.dumps(
+        {
+            "title": "Information Technology (402) — Relational Database & SQL Basics",
+            "subject": "Information Technology",
+            "document_type": "Study Notes",
+            "sections": [
+                {
+                    "heading": "1. RDBMS Concepts",
+                    "blocks": [
+                        {
+                            "type": "definition",
+                            "term": "Primary Key",
+                            "definition": "A column or set of columns that uniquely identifies every row in a database table.",
+                        },
+                        {
+                            "type": "table",
+                            "caption": "Common SQL Commands",
+                            "headers": ["Command", "Category", "Purpose"],
+                            "rows": [
+                                ["SELECT", "DQL", "Retrieve records from a table"],
+                                ["INSERT", "DML", "Add new rows into a table"],
+                            ],
+                        },
+                    ],
+                }
+            ],
+        }
+    )
+    pdf_bytes, _ = build_study_pdf("IT 402 RDBMS", it_doc)
+    report = validate_pdf_bytes(pdf_bytes)
+    assert report.ok
+    assert report.page_count >= 3
+
+
+def test_telegram_pdf_error_handling_refuses_corrupt_output(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot_tok")
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.generate_study_pdf", side_effect=PDFValidationError("Simulated broken PDF")),
+        patch("telegram_bot.send_telegram_document") as mock_doc,
+        patch("telegram_bot.send_telegram_message") as mock_msg,
+    ):
+        evt = extract_telegram_event({"message": {"chat": {"id": 111}, "text": "/pdf Trigonometry"}})
+        assert evt is not None
+        handle_telegram_event(evt, bot_token="bot_tok")
+        mock_doc.assert_not_called()
+        mock_msg.assert_called_once()
+        assert "could not generate a valid PDF" in mock_msg.call_args.args[2]
+
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.generate_study_pdf", return_value=(b"", "empty.pdf")),
+        patch("telegram_bot.send_telegram_document") as mock_doc,
+        patch("telegram_bot.send_telegram_message") as mock_msg,
+    ):
+        evt = extract_telegram_event({"message": {"chat": {"id": 111}, "text": "/pdf Trigonometry"}})
+        assert evt is not None
+        handle_telegram_event(evt, bot_token="bot_tok")
+        mock_doc.assert_not_called()
+        mock_msg.assert_called_once()
+        assert "failed quality validation" in mock_msg.call_args.args[2]

@@ -336,15 +336,30 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                 )
             elif pdf_topic:
                 send_chat_action(token, event.chat_id, "upload_document")
-                pdf_bytes, filename = generate_study_pdf(pdf_topic, settings)
-                send_telegram_document(
-                    token,
-                    event.chat_id,
-                    pdf_bytes,
-                    filename,
-                    caption=f"Here is your CBSE Class 10 PDF on *{pdf_topic}*.",
-                )
-                return
+                try:
+                    pdf_bytes, filename = generate_study_pdf(pdf_topic, settings)
+                except Exception as pdf_exc:
+                    logger.exception("PDF generation failed for topic '%s': %s", pdf_topic, pdf_exc)
+                    reply = (
+                        f"Sorry, I could not generate a valid PDF for *{pdf_topic}* right now. "
+                        "Please try again or specify a shorter chapter/topic."
+                    )
+                else:
+                    if not pdf_bytes or not pdf_bytes.startswith(b"%PDF-"):
+                        logger.error("Refusing to deliver invalid PDF bytes for topic '%s'.", pdf_topic)
+                        reply = (
+                            f"Sorry, the PDF for *{pdf_topic}* failed quality validation and was not sent. "
+                            "Please try again."
+                        )
+                    else:
+                        send_telegram_document(
+                            token,
+                            event.chat_id,
+                            pdf_bytes,
+                            filename,
+                            caption=f"Here is your CBSE Class 10 PDF on *{pdf_topic}*.",
+                        )
+                        return
             else:
                 img_prompt = extract_image_prompt(event.text)
                 if img_prompt == "":
