@@ -12,7 +12,9 @@ from typing import Any
 from urllib.parse import quote
 import requests
 
+from answer_validator import validate_and_clean_answer
 from coach_formatter import days_until_board_exam, format_coach_reply
+from subject_engine import build_tutor_prompt, detect_question_profile
 
 logger = logging.getLogger("study_coach_bot.client")
 
@@ -228,7 +230,11 @@ def ask_study_coach_api(
     use_search: bool = False,
     reply_context: str = "",
 ) -> str:
-    """Generate an NCERT-aligned CBSE Class 10 reply (Gemini + Search, NVIDIA, or Render)."""
+    """Generate an NCERT-aligned CBSE Class 10 reply (detect -> prompt -> generate -> validate)."""
+    profile = detect_question_profile(prompt, reply_context=reply_context, has_media=False)
+    if profile.needs_clarification and profile.clarification_message:
+        return profile.clarification_message
+
     enable_search = use_search or needs_live_web_search(prompt)
     trimmed_ctx = (reply_context or "").strip()[:3500]
     request_block = (
@@ -236,29 +242,20 @@ def ask_study_coach_api(
         if trimmed_ctx
         else f"Student request: {prompt}"
     )
-    coach_prompt = (
-        "You are CBSE Class 10 AI Study Coach (2026-27 NCERT syllabus). "
-        "Reply in clear, concise, student-friendly English (unless the student explicitly "
-        "writes in Hindi or asks for Hindi). Never return JSON, raw LaTeX ($ or $$ or backslash "
-        "commands like \\frac, \\text, \\parallel, \\triangle), ### headings, --- dividers, or "
-        "**double asterisks**. Use ONLY plain Telegram-friendly formatting (*single asterisks* "
-        "for bold headings/key terms, • bullet points, fractions like AD/DB, and Unicode symbols "
-        "like CO₂, H₂O, ∥, △, ∠, ⊥, →, ², √, ∴, °, θ, π). Include a brief Examiner Tip when helpful.\n\n"
-        f"{request_block}"
-    )
+    coach_prompt = build_tutor_prompt(prompt, profile, reply_context=reply_context, is_media=False)
 
     for api_key in _gemini_keys(settings):
         try:
             answer = _call_gemini([{"text": coach_prompt}], api_key, use_search=enable_search)
             if answer:
-                return format_coach_reply(answer)
+                return validate_and_clean_answer(answer, profile, question=prompt).cleaned_text
         except Exception:
             logger.warning("Gemini call failed; trying next provider.", exc_info=True)
 
     if settings.nvidia_api_key:
         nv_answer = _call_nvidia(coach_prompt, settings.nvidia_api_key)
         if nv_answer:
-            return format_coach_reply(nv_answer)
+            return validate_and_clean_answer(nv_answer, profile, question=prompt).cleaned_text
 
     url = f"{settings.api_base}/ai/demo-chat"
     english_prompt = (
@@ -275,7 +272,7 @@ def ask_study_coach_api(
     response.raise_for_status()
     data = response.json()
     raw_reply = (data.get("data") or {}).get("reply") or data.get("reply") or ""
-    return format_coach_reply(str(raw_reply))
+    return validate_and_clean_answer(str(raw_reply), profile, question=prompt).cleaned_text
 
 
 def _decode_data_url_image(data_url: str) -> tuple[bytes, str] | None:
@@ -661,20 +658,14 @@ def inspect_homework_file(
     file_desc = f"file ({filename}, {normalized_mime})" if filename else (
         "PDF document" if normalized_mime == "application/pdf" else "notebook/homework image"
     )
-    trimmed_ctx = (reply_context or "").strip()[:2500]
-    ctx_block = f'\nReplied-to context:\n"""\n{trimmed_ctx}\n"""\n' if trimmed_ctx else ""
-    prompt = (
-        f"You are CBSE Class 10 AI Study Coach. Read the student's {file_desc} "
-        "carefully and provide an NCERT-aligned step-by-step solution, key formulas, and a brief "
-        "Examiner Tip in clear, concise English (unless the note asks for another language). "
-        "CRITICAL FORMATTING RULES: Never return JSON. Never output raw LaTeX ($ or $$ or "
-        "backslash commands like \\text, \\frac, \\parallel, \\triangle, \\angle, \\sqrt, \\cdot). "
-        "Never use ### headings, --- horizontal rules, or **double asterisks**. "
-        "Write clean Telegram-friendly chat text using *single asterisks* only for bold headings/terms, "
-        "• for bullets, plain fractions like AD/DB, and Unicode symbols (∥, △, ∠, ⊥, ≅, ², ³, √, "
-        "×, ÷, ±, °, θ, π, →, ∴, CO₂, H₂O)."
-        f"{ctx_block}\n"
-        f"Student note: {caption or 'Solve or explain this Class 10 question step by step.'}"
+    effective_caption = (caption or "").strip() or "Solve or explain this Class 10 question step by step."
+    profile = detect_question_profile(effective_caption, reply_context=reply_context, has_media=True)
+    prompt = build_tutor_prompt(
+        effective_caption,
+        profile,
+        reply_context=reply_context,
+        is_media=True,
+        media_desc=file_desc,
     )
     parts = [
         {"text": prompt},
@@ -691,7 +682,7 @@ def inspect_homework_file(
         try:
             answer = _call_gemini(parts, api_key)
             if answer:
-                return format_coach_reply(answer)
+                return validate_and_clean_answer(answer, profile, question=effective_caption).cleaned_text
         except Exception as exc:
             last_exc = exc
             logger.warning("Gemini file inspection failed; trying next key.", exc_info=True)

@@ -98,12 +98,31 @@ def _api_url(bot_token: str, method: str) -> str:
 
 
 def whatsapp_md_to_telegram_html(text: str) -> str:
-    """Safely convert *bold*, _italic_, and `code` markers into Telegram HTML."""
+    """Safely convert *bold*, _italic_, inline `code`, and ```pre``` blocks into Telegram HTML."""
     escaped = html.escape(text or "")
-    escaped = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", escaped)
+    placeholders: dict[str, str] = {}
+
+    def _stash(tag_html: str) -> str:
+        token = f"\x00CODE{len(placeholders)}\x00"
+        placeholders[token] = tag_html
+        return token
+
+    escaped = re.sub(
+        r"```(?:[a-zA-Z0-9_-]+\n)?(.*?)```",
+        lambda m: _stash(f"<pre>{m.group(1).strip(chr(10))}</pre>"),
+        escaped,
+        flags=re.DOTALL,
+    )
+    escaped = re.sub(
+        r"`([^`\n]+)`",
+        lambda m: _stash(f"<code>{m.group(1)}</code>"),
+        escaped,
+    )
     escaped = re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", escaped)
     escaped = re.sub(r"(?<!\w)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\w)", r"<b>\1</b>", escaped)
     escaped = re.sub(r"(?<![\w/])_(?!\s)([^_\n]+?)(?<!\s)_(?![\w/])", r"<i>\1</i>", escaped)
+    for token, tag_html in placeholders.items():
+        escaped = escaped.replace(token, tag_html)
     return escaped
 
 
@@ -289,6 +308,16 @@ def send_telegram_message(
             payload["reply_markup"] = reply_markup
 
         resp = requests.post(url, json=payload, timeout=REQUEST_TIMEOUT_SECONDS)
+        if resp.status_code == 400:
+            # Fallback to plain text if Telegram rejects any HTML formatting edge case.
+            fallback_payload = {
+                "chat_id": chat_id,
+                "text": chunk,
+                "disable_web_page_preview": True,
+            }
+            if reply_markup and idx == len(chunks) - 1:
+                fallback_payload["reply_markup"] = reply_markup
+            resp = requests.post(url, json=fallback_payload, timeout=REQUEST_TIMEOUT_SECONDS)
         resp.raise_for_status()
         responses.append(resp.json())
 

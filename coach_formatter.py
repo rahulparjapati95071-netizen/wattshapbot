@@ -195,9 +195,81 @@ def latex_to_unicode(text: str) -> str:
     return cleaned.strip()
 
 
+def _format_markdown_table(table_lines: list[str]) -> list[str]:
+    """Convert Markdown pipe tables into mobile-friendly structured lines or compact monospace."""
+    rows: list[list[str]] = []
+    for raw in table_lines:
+        stripped = raw.strip().strip("|")
+        cells = [c.strip() for c in stripped.split("|")]
+        if all(re.match(r"^:?-{2,}:?$", c) or c == "" for c in cells):
+            continue
+        rows.append(cells)
+
+    if not rows:
+        return table_lines
+
+    headers = rows[0]
+    data_rows = rows[1:]
+    if not data_rows:
+        return [f"• {' | '.join(headers)}"]
+
+    col_count = max(len(r) for r in rows)
+    padded = [r + [""] * (col_count - len(r)) for r in rows]
+    col_widths = [max(len(r[i]) for r in padded) for i in range(col_count)]
+    total_width = sum(col_widths) + (3 * max(0, col_count - 1))
+
+    if total_width <= 38:
+        rendered = ["```"]
+        for idx, row in enumerate(padded):
+            rendered.append(" | ".join(cell.ljust(col_widths[i]) for i, cell in enumerate(row)).rstrip())
+            if idx == 0:
+                rendered.append("-+-".join("-" * w for w in col_widths))
+        rendered.append("```")
+        return rendered
+
+    out: list[str] = []
+    for row in data_rows:
+        lead = row[0] if row else ""
+        details = []
+        for idx in range(1, len(row)):
+            hdr = headers[idx] if idx < len(headers) and headers[idx] else f"Col {idx + 1}"
+            if row[idx]:
+                details.append(f"{hdr}: {row[idx]}")
+        if lead and details:
+            out.append(f"• *{lead}* — {'; '.join(details)}")
+        elif lead:
+            out.append(f"• *{lead}*")
+        elif details:
+            out.append(f"• {'; '.join(details)}")
+    return out
+
+
+def _convert_markdown_tables(text: str) -> str:
+    """Detect Markdown tables in text and convert them into chat-safe blocks."""
+    lines = text.splitlines()
+    out: list[str] = []
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx]
+        if "|" in line and line.strip().startswith("|"):
+            tbl: list[str] = []
+            while idx < len(lines) and "|" in lines[idx] and lines[idx].strip().startswith("|"):
+                tbl.append(lines[idx])
+                idx += 1
+            if len(tbl) >= 2:
+                out.extend(_format_markdown_table(tbl))
+            else:
+                out.extend(tbl)
+            continue
+        out.append(line)
+        idx += 1
+    return "\n".join(out)
+
+
 def _normalize_plain_markdown(text: str) -> str:
-    """Convert standard Markdown headings/bold/bullets into clean chat formatting."""
-    cleaned = re.sub(r"\*\*([^*\n]+)\*\*", r"*\1*", text)
+    """Convert standard Markdown headings/bold/bullets/tables into clean chat formatting."""
+    cleaned = _convert_markdown_tables(text)
+    cleaned = re.sub(r"\*\*([^*\n]+)\*\*", r"*\1*", cleaned)
     cleaned = re.sub(r"^[ \t]*-{3,}[ \t]*$", "", cleaned, flags=re.MULTILINE)
     cleaned = re.sub(
         r"^#{1,6}[ \t]+(.+?)[ \t]*$",
@@ -387,28 +459,42 @@ def format_coach_reply(raw_reply: str) -> str:
 
 
 def split_whatsapp_message(text: str, max_chars: int = WHATSAPP_CHUNK_LIMIT) -> list[str]:
-    """Split a long reply into WhatsApp-safe chunks along line boundaries."""
+    """Split a long reply cleanly along logical section/paragraph boundaries."""
     cleaned = text.strip()
     if len(cleaned) <= max_chars:
         return [cleaned] if cleaned else []
 
+    sections = [sec.strip() for sec in re.split(r"\n{2,}", cleaned) if sec.strip()]
     chunks: list[str] = []
     current = ""
-    for line in cleaned.splitlines():
-        candidate = f"{current}\n{line}".strip() if current else line
+
+    def _flush_lines(block: str) -> None:
+        nonlocal current
+        for line in block.splitlines():
+            candidate = f"{current}\n{line}".strip() if current else line
+            if len(candidate) <= max_chars:
+                current = candidate
+                continue
+            if current:
+                chunks.append(current)
+                current = ""
+            while len(line) > max_chars:
+                chunks.append(line[:max_chars])
+                line = line[max_chars:]
+            current = line
+
+    for sec in sections:
+        candidate = f"{current}\n\n{sec}" if current else sec
         if len(candidate) <= max_chars:
             current = candidate
             continue
-
         if current:
             chunks.append(current)
             current = ""
-
-        # Hard-wrap an unusually long single line.
-        while len(line) > max_chars:
-            chunks.append(line[:max_chars])
-            line = line[max_chars:]
-        current = line
+        if len(sec) <= max_chars:
+            current = sec
+        else:
+            _flush_lines(sec)
 
     if current:
         chunks.append(current)
