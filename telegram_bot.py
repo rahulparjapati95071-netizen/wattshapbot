@@ -19,6 +19,7 @@ from coach_client import (
     extract_pdf_topic,
     generate_study_image,
     generate_study_pdf,
+    inspect_homework_file,
     inspect_homework_image,
     load_dotenv_if_present,
     route_user_text,
@@ -31,6 +32,22 @@ TELEGRAM_API_BASE = "https://api.telegram.org"
 REQUEST_TIMEOUT_SECONDS = 30
 POLL_TIMEOUT_SECONDS = 30
 TELEGRAM_CHUNK_LIMIT = 3900
+TELEGRAM_MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
+
+_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+_DOCUMENT_EXTENSIONS = (".pdf", ".txt", ".md", ".csv")
+_VAGUE_REPLY_TARGETS = {
+    "this",
+    "it",
+    "that",
+    "above",
+    "this message",
+    "this answer",
+    "this solution",
+    "this note",
+    "this notes",
+    "this topic",
+}
 
 BOT_COMMANDS = [
     {"command": "start", "description": "Open Study Coach Menu & Board Countdown"},
@@ -61,11 +78,19 @@ class TelegramEvent:
     """Normalized incoming Telegram message or inline button callback."""
 
     chat_id: str
-    event_type: str  # "text" | "image" | "callback" | "id" | "unsupported"
+    event_type: str  # "text" | "image" | "document" | "callback" | "id" | "unsupported"
     text: str = ""
     file_id: str = ""
+    mime_type: str = ""
+    file_name: str = ""
+    file_size: int = 0
     caption: str = ""
     callback_id: str = ""
+    reply_to_text: str = ""
+    reply_to_file_id: str = ""
+    reply_to_mime_type: str = ""
+    reply_to_file_name: str = ""
+    reply_to_caption: str = ""
 
 
 def _api_url(bot_token: str, method: str) -> str:
@@ -76,8 +101,9 @@ def whatsapp_md_to_telegram_html(text: str) -> str:
     """Safely convert *bold*, _italic_, and `code` markers into Telegram HTML."""
     escaped = html.escape(text or "")
     escaped = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", escaped)
-    escaped = re.sub(r"(?<!\w)\*([^*\n]+)\*(?!\w)", r"<b>\1</b>", escaped)
-    escaped = re.sub(r"(?<![\w/])_([^_\n]+)_(?![\w/])", r"<i>\1</i>", escaped)
+    escaped = re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"(?<!\w)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\w)", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"(?<![\w/])_(?!\s)([^_\n]+?)(?<!\s)_(?![\w/])", r"<i>\1</i>", escaped)
     return escaped
 
 
@@ -105,6 +131,58 @@ def build_telegram_inline_keyboard(web_app_url: str) -> dict[str, Any]:
     }
 
 
+def _extract_media_from_message(msg: dict[str, Any]) -> tuple[str, str, str, str, int]:
+    """Return (event_type, file_id, mime_type, file_name, file_size) for photo or supported document."""
+    photos = msg.get("photo")
+    if isinstance(photos, list) and photos:
+        best_photo = photos[-1]
+        return (
+            "image",
+            str(best_photo.get("file_id", "")),
+            "image/jpeg",
+            "",
+            int(best_photo.get("file_size") or 0),
+        )
+
+    doc = msg.get("document")
+    if isinstance(doc, dict):
+        file_id = str(doc.get("file_id", ""))
+        file_name = str(doc.get("file_name", "")).strip()
+        mime_type = str(doc.get("mime_type", "")).split(";", 1)[0].strip().lower()
+        file_size = int(doc.get("file_size") or 0)
+        lower_name = file_name.lower()
+
+        if mime_type.startswith("image/") or lower_name.endswith(_IMAGE_EXTENSIONS):
+            if not mime_type.startswith("image/"):
+                if lower_name.endswith(".png"):
+                    mime_type = "image/png"
+                elif lower_name.endswith(".webp"):
+                    mime_type = "image/webp"
+                else:
+                    mime_type = "image/jpeg"
+            return ("image", file_id, mime_type, file_name, file_size)
+
+        if (
+            mime_type == "application/pdf"
+            or mime_type.startswith("text/")
+            or lower_name.endswith(_DOCUMENT_EXTENSIONS)
+        ):
+            if not mime_type or mime_type == "application/octet-stream":
+                mime_type = "application/pdf" if lower_name.endswith(".pdf") else "text/plain"
+            return ("document", file_id, mime_type, file_name, file_size)
+
+    return ("", "", "", "", 0)
+
+
+def _derive_topic_from_reply(reply_text: str) -> str:
+    """Build a concise PDF topic title from a replied-to message."""
+    for raw_line in (reply_text or "").splitlines():
+        cleaned = re.sub(r"^[\s•*\-#]+", "", raw_line).strip(" *_\t")
+        if cleaned:
+            return cleaned[:60].strip()
+    return "CBSE Class 10 Study Notes"
+
+
 def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
     """Extract normalized message or callback_query from a Telegram webhook update."""
     callback = payload.get("callback_query")
@@ -129,20 +207,61 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
     if not chat_id:
         return None
 
+    reply_to_text = ""
+    reply_to_file_id = ""
+    reply_to_mime_type = ""
+    reply_to_file_name = ""
+    reply_to_caption = ""
+
+    reply_msg = msg.get("reply_to_message")
+    if isinstance(reply_msg, dict):
+        r_text = str(reply_msg.get("text") or "").strip()
+        r_caption = str(reply_msg.get("caption") or "").strip()
+        quote_text = str((msg.get("quote") or {}).get("text") or "").strip()
+        r_kind, r_fid, r_mime, r_fname, _ = _extract_media_from_message(reply_msg)
+        if r_kind and r_fid:
+            reply_to_file_id = r_fid
+            reply_to_mime_type = r_mime
+            reply_to_file_name = r_fname
+            reply_to_caption = r_caption
+        base_reply_text = r_text or ("" if r_fid else r_caption)
+        if quote_text:
+            if not base_reply_text:
+                base_reply_text = f'Highlighted quote: "{quote_text}"'
+            elif quote_text != base_reply_text:
+                base_reply_text = f'Highlighted quote: "{quote_text}"\n\nFull message:\n{base_reply_text}'
+        reply_to_text = base_reply_text
+
     text = str(msg.get("text", "")).strip()
     if text:
         if text.lower().split("@", 1)[0] == "/id":
             return TelegramEvent(chat_id=chat_id, event_type="id", text=text)
-        return TelegramEvent(chat_id=chat_id, event_type="text", text=text)
-
-    photos = msg.get("photo")
-    if isinstance(photos, list) and photos:
-        best_photo = photos[-1]
         return TelegramEvent(
             chat_id=chat_id,
-            event_type="image",
-            file_id=str(best_photo.get("file_id", "")),
+            event_type="text",
+            text=text,
+            reply_to_text=reply_to_text,
+            reply_to_file_id=reply_to_file_id,
+            reply_to_mime_type=reply_to_mime_type,
+            reply_to_file_name=reply_to_file_name,
+            reply_to_caption=reply_to_caption,
+        )
+
+    media_kind, file_id, mime_type, file_name, file_size = _extract_media_from_message(msg)
+    if media_kind and file_id:
+        return TelegramEvent(
+            chat_id=chat_id,
+            event_type=media_kind,
+            file_id=file_id,
+            mime_type=mime_type,
+            file_name=file_name,
+            file_size=file_size,
             caption=str(msg.get("caption", "")).strip(),
+            reply_to_text=reply_to_text,
+            reply_to_file_id=reply_to_file_id,
+            reply_to_mime_type=reply_to_mime_type,
+            reply_to_file_name=reply_to_file_name,
+            reply_to_caption=reply_to_caption,
         )
 
     return TelegramEvent(chat_id=chat_id, event_type="unsupported")
@@ -328,6 +447,13 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
             reply, reply_markup = _resolve_callback(event.text, settings)
         elif event.event_type == "text":
             pdf_topic = extract_pdf_topic(event.text)
+            pdf_source_context = ""
+            if pdf_topic is not None and event.reply_to_text and (
+                pdf_topic == "" or pdf_topic.lower() in _VAGUE_REPLY_TARGETS
+            ):
+                pdf_topic = _derive_topic_from_reply(event.reply_to_text)
+                pdf_source_context = event.reply_to_text
+
             if pdf_topic == "":
                 reply = (
                     "What topic should I turn into a PDF? Send a command like:\n"
@@ -337,7 +463,11 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
             elif pdf_topic:
                 send_chat_action(token, event.chat_id, "upload_document")
                 try:
-                    pdf_bytes, filename = generate_study_pdf(pdf_topic, settings)
+                    pdf_bytes, filename = (
+                        generate_study_pdf(pdf_topic, settings, source_context=pdf_source_context)
+                        if pdf_source_context
+                        else generate_study_pdf(pdf_topic, settings)
+                    )
                 except Exception as pdf_exc:
                     logger.exception("PDF generation failed for topic '%s': %s", pdf_topic, pdf_exc)
                     reply = (
@@ -380,16 +510,56 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                     )
                     return
                 else:
-                    reply = route_user_text(event.text, settings)
-                    cmd = event.text.strip().lower().lstrip("/").split("@", 1)[0]
+                    cmd = event.text.strip().lower().lstrip("/").split("@", 1)[0].split(" ", 1)[0]
+                    skip_reply_media_cmds = {
+                        "hi", "hello", "hey", "start", "menu", "help", "?",
+                        "app", "links", "studio", "studios", "website",
+                        "pyq", "quiz", "notes", "plan", "countdown", "target", "revision",
+                        "search", "web",
+                    }
+                    if event.reply_to_file_id and not event.reply_to_text and cmd not in skip_reply_media_cmds:
+                        file_bytes = download_telegram_file(token, event.reply_to_file_id)
+                        reply = inspect_homework_file(
+                            file_bytes,
+                            event.reply_to_mime_type or "image/jpeg",
+                            event.text,
+                            settings,
+                            filename=event.reply_to_file_name,
+                            reply_context=event.reply_to_caption,
+                        )
+                    elif event.reply_to_text:
+                        reply = route_user_text(event.text, settings, reply_context=event.reply_to_text)
+                    else:
+                        reply = route_user_text(event.text, settings)
                     if cmd in {"hi", "hello", "hey", "start", "menu", "help", "?"}:
                         reply_markup = build_telegram_inline_keyboard(settings.web_app_url)
-        elif event.event_type == "image" and event.file_id:
-            image_bytes = download_telegram_file(token, event.file_id)
-            reply = inspect_homework_image(image_bytes, "image/jpeg", event.caption, settings)
+        elif event.event_type in {"image", "document"} and event.file_id:
+            if event.file_size > TELEGRAM_MAX_DOWNLOAD_BYTES:
+                reply = (
+                    "That file exceeds Telegram's 20 MB bot download limit. "
+                    "Please send a smaller PDF/image or a clear photo of the page."
+                )
+            else:
+                file_bytes = download_telegram_file(token, event.file_id)
+                if (
+                    event.event_type == "image"
+                    and not event.file_name
+                    and not event.reply_to_text
+                    and (not event.mime_type or event.mime_type == "image/jpeg")
+                ):
+                    reply = inspect_homework_image(file_bytes, "image/jpeg", event.caption, settings)
+                else:
+                    reply = inspect_homework_file(
+                        file_bytes,
+                        event.mime_type or "image/jpeg",
+                        event.caption,
+                        settings,
+                        filename=event.file_name,
+                        reply_context=event.reply_to_text,
+                    )
         else:
             reply = (
-                "Right now I support text questions and homework photos.\n\n"
+                "Right now I support text questions, homework photos, image files, PDFs, and text files.\n\n"
                 + build_menu_text(settings.web_app_url)
             )
             reply_markup = build_telegram_inline_keyboard(settings.web_app_url)

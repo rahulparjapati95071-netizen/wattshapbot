@@ -17,6 +17,8 @@ from coach_client import (
     ask_study_coach_api,
     extract_image_prompt,
     extract_pdf_topic,
+    inspect_homework_file,
+    inspect_homework_image,
     load_dotenv_if_present,
     needs_live_web_search,
     route_user_text,
@@ -653,3 +655,187 @@ def test_premium_pdfs_all_five_subjects_and_long_document():
     )
     assert long_pdf.startswith(b"%PDF-")
     assert len(long_pdf) > 20000
+
+
+def test_geometry_latex_markdown_and_image_formatting():
+    raw_gemini_reply = (
+        "### **Problem Statement**\n"
+        "In the given figure, **MNOP is a parallelogram and AB || MP. Prove that QC || PO**.\n\n"
+        "---\n\n"
+        "### **Key Formulas & Concepts Used**\n"
+        "1. **Basic Proportionality Theorem (BPT):**\n"
+        r"$$\text{If } DE \parallel BC \text{ in } \triangle ABC, \text{ then } \frac{AD}{DB} = \frac{AE}{EC}$$"
+        "\n\n"
+        "2. **Properties of a Parallelogram:**\n"
+        r"$$\text{MN \parallel PO \text{ and } MP \parallel NO}$$"
+        "\n\n"
+        "* **MNOP** is a parallelogram, which means:\n"
+        r"* $MN \parallel PO$ (or $MQ \parallel PO$), $\angle A = 90^\circ$, $\therefore x = 2 \cdot 3$"
+    )
+    formatted = format_coach_reply(raw_gemini_reply)
+    assert "$$" not in formatted
+    assert "$" not in formatted
+    assert "\\text" not in formatted
+    assert "\\parallel" not in formatted
+    assert "\\triangle" not in formatted
+    assert "\\frac" not in formatted
+    assert "###" not in formatted
+    assert "---" not in formatted
+    assert "**" not in formatted
+    assert "*Problem Statement*" in formatted
+    assert "If DE ∥ BC in △ABC, then AD/DB = AE/EC" in formatted
+    assert "MN ∥ PO and MP ∥ NO" in formatted
+    assert "• *MNOP* is a parallelogram, which means:" in formatted
+    assert "• MN ∥ PO (or MQ ∥ PO), ∠A = 90°, ∴ x = 2 · 3" in formatted
+
+    html_out = whatsapp_md_to_telegram_html(formatted)
+    assert "<b>Problem Statement</b>" in html_out
+    assert "<b>MNOP</b>" in html_out
+    assert "*<b>" not in html_out
+    assert "2 * 3" in whatsapp_md_to_telegram_html("2 * 3 + 4 * 5")
+
+    settings = CoachSettings(
+        api_base="https://example.com/api",
+        web_app_url="https://cbse-ai-study-coach-cbqj.vercel.app",
+        gemini_api_key="gem_key",
+    )
+    with patch("coach_client._call_gemini", return_value=raw_gemini_reply):
+        img_reply = inspect_homework_image(b"fake_jpg", "image/jpeg", "Solve it", settings)
+    assert "$$" not in img_reply
+    assert "\\frac" not in img_reply
+    assert "AD/DB = AE/EC" in img_reply
+    assert "*Problem Statement*" in img_reply
+
+    with patch("coach_client._call_gemini", return_value=r"$\sin^2\theta + \cos^2\theta = 1$"):
+        txt_reply = inspect_homework_file(
+            b"Prove sin^2 theta + cos^2 theta = 1",
+            "text/plain",
+            "Solve",
+            settings,
+            filename="question.txt",
+        )
+    assert "sin²θ + cos²θ = 1" in txt_reply
+    assert "$" not in txt_reply
+
+
+def test_telegram_document_upload_and_reply_message_handling(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot_tok")
+    monkeypatch.setenv("GEMINI_API_KEY", "gem_tok")
+
+    # 1. Uploaded PDF document is extracted and inspected cleanly.
+    pdf_evt = extract_telegram_event(
+        {
+            "message": {
+                "chat": {"id": 42},
+                "document": {
+                    "file_id": "doc_pdf_1",
+                    "file_name": "worksheet.pdf",
+                    "mime_type": "application/pdf",
+                    "file_size": 1024,
+                },
+                "caption": "Solve Q1",
+            }
+        }
+    )
+    assert pdf_evt is not None
+    assert pdf_evt.event_type == "document"
+    assert pdf_evt.file_id == "doc_pdf_1"
+    assert pdf_evt.mime_type == "application/pdf"
+
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=b"%PDF-1.4 sample") as mock_dl,
+        patch("telegram_bot.inspect_homework_file", return_value="*Solution*\nAD/DB = AE/EC") as mock_inspect,
+        patch("telegram_bot.send_telegram_message") as mock_send,
+    ):
+        handle_telegram_event(pdf_evt, bot_token="bot_tok")
+        mock_dl.assert_called_once_with("bot_tok", "doc_pdf_1")
+        mock_inspect.assert_called_once()
+        assert "AD/DB = AE/EC" in mock_send.call_args.args[2]
+
+    # 2. Replying to a previous bot message passes reply context without falsely triggering search.
+    reply_text_evt = extract_telegram_event(
+        {
+            "message": {
+                "chat": {"id": 42},
+                "text": "Explain step 2 in simple words",
+                "quote": {"text": "MN ∥ PO"},
+                "reply_to_message": {
+                    "message_id": 88,
+                    "from": {"id": 999, "is_bot": True},
+                    "text": "CBSE 2026-27 Pattern: Step 1: MN ∥ PO. Step 2: Apply BPT.",
+                },
+            }
+        }
+    )
+    assert reply_text_evt is not None
+    assert reply_text_evt.event_type == "text"
+    assert "MN ∥ PO" in reply_text_evt.reply_to_text
+    assert "Step 2: Apply BPT." in reply_text_evt.reply_to_text
+
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("coach_client._call_gemini", return_value="*Step 2 Explained*\nIn △AOB, OM/MA = OP/PB.") as mock_gem,
+        patch("telegram_bot.send_telegram_message") as mock_send,
+    ):
+        handle_telegram_event(reply_text_evt, bot_token="bot_tok")
+        prompt_sent = mock_gem.call_args.args[0][0]["text"]
+        assert "Replied-to message context:" in prompt_sent
+        assert "Step 2: Apply BPT." in prompt_sent
+        assert "Explain step 2 in simple words" in prompt_sent
+        assert mock_gem.call_args.kwargs.get("use_search") is False
+        assert "Step 2 Explained" in mock_send.call_args.args[2]
+
+    # 3. Replying to an earlier photo message re-inspects that photo with the new follow-up text.
+    reply_photo_evt = extract_telegram_event(
+        {
+            "message": {
+                "chat": {"id": 42},
+                "text": "Now solve Q3 from this photo",
+                "reply_to_message": {
+                    "message_id": 89,
+                    "photo": [{"file_id": "old_small"}, {"file_id": "old_large"}],
+                    "caption": "Solve Q1",
+                },
+            }
+        }
+    )
+    assert reply_photo_evt is not None
+    assert reply_photo_evt.reply_to_file_id == "old_large"
+    assert reply_photo_evt.reply_to_caption == "Solve Q1"
+
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=b"img_bytes") as mock_dl,
+        patch("telegram_bot.inspect_homework_file", return_value="*Q3 Solution*\nx = 5") as mock_inspect,
+        patch("telegram_bot.send_telegram_message") as mock_send,
+    ):
+        handle_telegram_event(reply_photo_evt, bot_token="bot_tok")
+        mock_dl.assert_called_once_with("bot_tok", "old_large")
+        assert mock_inspect.call_args.args[2] == "Now solve Q3 from this photo"
+        assert mock_inspect.call_args.kwargs["reply_context"] == "Solve Q1"
+        assert "Q3 Solution" in mock_send.call_args.args[2]
+
+    # 4. Replying with "make a pdf of this" derives topic and passes replied content to PDF generator.
+    reply_pdf_evt = extract_telegram_event(
+        {
+            "message": {
+                "chat": {"id": 42},
+                "text": "make a pdf of this",
+                "reply_to_message": {
+                    "message_id": 90,
+                    "text": "*Triangles BPT Notes*\nIf DE ∥ BC in △ABC, then AD/DB = AE/EC.",
+                },
+            }
+        }
+    )
+    assert reply_pdf_evt is not None
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.generate_study_pdf", return_value=(b"%PDF-1.4", "bpt.pdf")) as mock_pdf,
+        patch("telegram_bot.send_telegram_document") as mock_doc,
+    ):
+        handle_telegram_event(reply_pdf_evt, bot_token="bot_tok")
+        assert mock_pdf.call_args.args[0] == "Triangles BPT Notes"
+        assert "AD/DB = AE/EC" in mock_pdf.call_args.kwargs["source_context"]
+        mock_doc.assert_called_once()

@@ -226,16 +226,25 @@ def ask_study_coach_api(
     prompt: str,
     settings: CoachSettings,
     use_search: bool = False,
+    reply_context: str = "",
 ) -> str:
     """Generate an NCERT-aligned CBSE Class 10 reply (Gemini + Search, NVIDIA, or Render)."""
     enable_search = use_search or needs_live_web_search(prompt)
+    trimmed_ctx = (reply_context or "").strip()[:3500]
+    request_block = (
+        f'Replied-to message context:\n"""\n{trimmed_ctx}\n"""\n\nStudent follow-up request: {prompt}'
+        if trimmed_ctx
+        else f"Student request: {prompt}"
+    )
     coach_prompt = (
         "You are CBSE Class 10 AI Study Coach (2026-27 NCERT syllabus). "
         "Reply in clear, concise, student-friendly English (unless the student explicitly "
-        "writes in Hindi or asks for Hindi). Never return JSON or raw LaTeX; use plain "
-        "Telegram-friendly formatting (*bold* headings, bullet points, and Unicode symbols "
-        "like CO₂, H₂O, →, ², √). Include a brief Examiner Tip when helpful.\n\n"
-        f"Student request: {prompt}"
+        "writes in Hindi or asks for Hindi). Never return JSON, raw LaTeX ($ or $$ or backslash "
+        "commands like \\frac, \\text, \\parallel, \\triangle), ### headings, --- dividers, or "
+        "**double asterisks**. Use ONLY plain Telegram-friendly formatting (*single asterisks* "
+        "for bold headings/key terms, • bullet points, fractions like AD/DB, and Unicode symbols "
+        "like CO₂, H₂O, ∥, △, ∠, ⊥, →, ², √, ∴, °, θ, π). Include a brief Examiner Tip when helpful.\n\n"
+        f"{request_block}"
     )
 
     for api_key in _gemini_keys(settings):
@@ -253,7 +262,7 @@ def ask_study_coach_api(
 
     url = f"{settings.api_base}/ai/demo-chat"
     english_prompt = (
-        f"{prompt}\n\n"
+        f"{request_block}\n\n"
         "[Instruction: Reply in clear CBSE Class 10 English unless the student asked in Hindi. "
         "Do not use Hinglish.]"
     )
@@ -364,7 +373,11 @@ def generate_study_image(prompt: str, settings: CoachSettings) -> tuple[bytes, s
     return poll_resp.content, mime, "Pollinations AI"
 
 
-def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]:
+def generate_study_pdf(
+    topic: str,
+    settings: CoachSettings,
+    source_context: str = "",
+) -> tuple[bytes, str]:
     """Generate structured CBSE Class 10 study content and render a premium A4 PDF."""
     from pdf_generator import build_study_pdf
     from pdf_templates import detect_document_type, detect_subject
@@ -375,10 +388,17 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
 
     subject_hint = detect_subject(clean_topic)
     doc_type_hint = detect_document_type(clean_topic)
+    context_block = (
+        f"\nReference content from student's replied message (use this as primary source material):\n"
+        f'"""\n{source_context.strip()[:3500]}\n"""\n'
+        if (source_context or "").strip()
+        else ""
+    )
 
     structured_prompt = (
         f"Create a concise, complete, publication-quality CBSE Class 10 (2026-27 NCERT syllabus) "
         f"{doc_type_hint} on '{clean_topic}' (Subject: {subject_hint}).\n"
+        f"{context_block}"
         "Return ONLY valid JSON matching this schema (no markdown fences, no chat greetings, keep fields concise so JSON completes without truncation):\n"
         "{\n"
         '  "title": "Clean Formal Title (e.g. CBSE Class 10 Mathematics - Complete Formula Sheet)",\n'
@@ -431,11 +451,15 @@ def generate_study_pdf(topic: str, settings: CoachSettings) -> tuple[bytes, str]
         raw_doc = _call_nvidia(structured_prompt, settings.nvidia_api_key)
 
     if not raw_doc:
-        raw_doc = ask_study_coach_api(
+        fallback_prompt = (
             f"Create formal, complete CBSE Class 10 study material on '{clean_topic}' "
             "with clear headings, formulas, tables, solved examples, and an Examiner Tip. "
-            "Do not include chat greetings.",
-            settings,
+            "Do not include chat greetings."
+        )
+        raw_doc = (
+            ask_study_coach_api(fallback_prompt, settings, reply_context=source_context)
+            if (source_context or "").strip()
+            else ask_study_coach_api(fallback_prompt, settings)
         )
 
     return build_study_pdf(clean_topic, raw_doc)
@@ -505,7 +529,26 @@ def extract_image_prompt(user_text: str) -> str | None:
     return None
 
 
-def route_user_text(user_text: str, settings: CoachSettings) -> str:
+def _ask_coach(
+    prompt: str,
+    settings: CoachSettings,
+    *,
+    use_search: bool = False,
+    reply_context: str = "",
+) -> str:
+    kwargs: dict[str, Any] = {}
+    if use_search:
+        kwargs["use_search"] = True
+    if (reply_context or "").strip():
+        kwargs["reply_context"] = reply_context.strip()
+    return ask_study_coach_api(prompt, settings, **kwargs)
+
+
+def route_user_text(
+    user_text: str,
+    settings: CoachSettings,
+    reply_context: str = "",
+) -> str:
     """Map Telegram/WhatsApp slash commands or natural questions to Study Coach responses."""
     raw = (user_text or "").strip()
     normalized = _strip_slash_and_mention(raw)
@@ -524,7 +567,7 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
             "Give a short, practical today's revision target covering Maths, Science, and SST "
             "plus 1 spaced-repetition tip in crisp bullet points."
         )
-        return ask_study_coach_api(prompt, settings)
+        return _ask_coach(prompt, settings, reply_context=reply_context)
 
     if lowered == "pyq" or lowered.startswith("pyq "):
         topic = normalized[3:].strip()
@@ -533,7 +576,7 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
             f"Give 1 high-probability repeated CBSE Class 10 Board PYQ{focus} (2–3 marks) "
             "with year tag, step-by-step model solution, and marking scheme tip."
         )
-        return ask_study_coach_api(prompt, settings)
+        return _ask_coach(prompt, settings, reply_context=reply_context)
 
     if lowered == "quiz" or lowered.startswith("quiz "):
         topic = normalized[4:].strip()
@@ -542,9 +585,16 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
             f"Give 1 CBSE Class 10 Board Section-A MCQ{focus} with 4 options (A, B, C, D), "
             "followed by the correct option and a crisp 2-line explanation."
         )
-        return ask_study_coach_api(prompt, settings)
+        return _ask_coach(prompt, settings, reply_context=reply_context)
 
     if lowered == "notes":
+        if (reply_context or "").strip():
+            prompt = (
+                "Create 10-minute high-yield CBSE Class 10 revision notes based on the "
+                "replied-to message with key formulas/definitions, 2 quick recall flashcards, "
+                "and 1 board tip."
+            )
+            return _ask_coach(prompt, settings, reply_context=reply_context)
         return (
             "Which chapter do you want rapid revision notes for? Send a command like:\n"
             "`/notes Quadratic Equations`\n"
@@ -558,7 +608,7 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
             f"Create 10-minute high-yield CBSE Class 10 revision notes for '{topic}' "
             "with key formulas/definitions, 2 quick recall flashcards, and 1 board tip."
         )
-        return ask_study_coach_api(prompt, settings)
+        return _ask_coach(prompt, settings, reply_context=reply_context)
 
     if lowered in {"search", "web"}:
         return (
@@ -573,9 +623,82 @@ def route_user_text(user_text: str, settings: CoachSettings) -> str:
             f"Search the web for the latest, accurate CBSE Class 10 information on: '{query}'. "
             "Highlight any latest exam pattern, competency/case-based question weightage, or recent updates."
         )
-        return ask_study_coach_api(prompt, settings, use_search=True)
+        return _ask_coach(prompt, settings, use_search=True, reply_context=reply_context)
 
-    return ask_study_coach_api(raw, settings)
+    return _ask_coach(raw, settings, reply_context=reply_context)
+
+
+def inspect_homework_file(
+    file_bytes: bytes,
+    mime_type: str,
+    caption: str,
+    settings: CoachSettings,
+    filename: str = "",
+    reply_context: str = "",
+) -> str:
+    """Solve or explain an uploaded homework image, PDF, or text file with clean formatting."""
+    normalized_mime = (mime_type or "image/jpeg").split(";", 1)[0].strip().lower()
+    if normalized_mime.startswith("text/") or filename.lower().endswith((".txt", ".md", ".csv")):
+        text_body = file_bytes.decode("utf-8", errors="replace").strip()
+        if not text_body:
+            return "The uploaded text file is empty. Please send a file with your question or notes."
+        file_label = f"Uploaded file ({filename})" if filename else "Uploaded text file"
+        prompt = (
+            f"{file_label} content:\n\"\"\"\n{text_body[:15000]}\n\"\"\"\n\n"
+            f"Student instruction: {caption or 'Explain or solve this Class 10 study material step by step.'}"
+        )
+        return _ask_coach(prompt, settings, reply_context=reply_context)
+
+    keys = _gemini_keys(settings)
+    if not keys:
+        return (
+            "File received! To enable direct homework photo and file scanning, set `GEMINI_API_KEY` "
+            f"on the server, or upload your photo in Notes Studio Homework Scanner:\n"
+            f"{settings.web_app_url}/notes-studio\n\n"
+            "Or type your question here as text and I will solve it step by step!"
+        )
+
+    file_desc = f"file ({filename}, {normalized_mime})" if filename else (
+        "PDF document" if normalized_mime == "application/pdf" else "notebook/homework image"
+    )
+    trimmed_ctx = (reply_context or "").strip()[:2500]
+    ctx_block = f'\nReplied-to context:\n"""\n{trimmed_ctx}\n"""\n' if trimmed_ctx else ""
+    prompt = (
+        f"You are CBSE Class 10 AI Study Coach. Read the student's {file_desc} "
+        "carefully and provide an NCERT-aligned step-by-step solution, key formulas, and a brief "
+        "Examiner Tip in clear, concise English (unless the note asks for another language). "
+        "CRITICAL FORMATTING RULES: Never return JSON. Never output raw LaTeX ($ or $$ or "
+        "backslash commands like \\text, \\frac, \\parallel, \\triangle, \\angle, \\sqrt, \\cdot). "
+        "Never use ### headings, --- horizontal rules, or **double asterisks**. "
+        "Write clean Telegram-friendly chat text using *single asterisks* only for bold headings/terms, "
+        "• for bullets, plain fractions like AD/DB, and Unicode symbols (∥, △, ∠, ⊥, ≅, ², ³, √, "
+        "×, ÷, ±, °, θ, π, →, ∴, CO₂, H₂O)."
+        f"{ctx_block}\n"
+        f"Student note: {caption or 'Solve or explain this Class 10 question step by step.'}"
+    )
+    parts = [
+        {"text": prompt},
+        {
+            "inline_data": {
+                "mime_type": normalized_mime,
+                "data": base64.b64encode(file_bytes).decode("ascii"),
+            }
+        },
+    ]
+
+    last_exc: Exception | None = None
+    for api_key in keys:
+        try:
+            answer = _call_gemini(parts, api_key)
+            if answer:
+                return format_coach_reply(answer)
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("Gemini file inspection failed; trying next key.", exc_info=True)
+
+    if last_exc:
+        raise last_exc
+    return "The file isn't clear enough. Please send a clearer photo/file or type the question."
 
 
 def inspect_homework_image(
@@ -583,33 +706,13 @@ def inspect_homework_image(
     mime_type: str,
     caption: str,
     settings: CoachSettings,
+    reply_context: str = "",
 ) -> str:
     """Solve a homework photo via Gemini Vision if configured, else guide cleanly."""
-    if not settings.gemini_api_key:
-        return (
-            "Photo received! To enable direct homework photo scanning, set `GEMINI_API_KEY` "
-            f"on the server, or upload your photo in Notes Studio Homework Scanner:\n"
-            f"{settings.web_app_url}/notes-studio\n\n"
-            "Or type your question here as text and I will solve it step by step!"
-        )
-
-    prompt = (
-        "You are CBSE Class 10 AI Study Coach. Read the student's notebook/homework image "
-        "carefully and provide an NCERT-aligned step-by-step solution, formula, and board tip "
-        "in clear, concise English (unless the note asks for another language) using plain "
-        "chat formatting (no raw JSON or raw LaTeX). "
-        f"Student note: {caption or 'Solve this Class 10 question.'}"
+    return inspect_homework_file(
+        image_bytes,
+        mime_type or "image/jpeg",
+        caption,
+        settings,
+        reply_context=reply_context,
     )
-    answer = _call_gemini(
-        [
-            {"text": prompt},
-            {
-                "inline_data": {
-                    "mime_type": mime_type or "image/jpeg",
-                    "data": base64.b64encode(image_bytes).decode("ascii"),
-                }
-            },
-        ],
-        settings.gemini_api_key,
-    )
-    return answer or "The image isn't clear enough. Please send a clearer photo or type the question."

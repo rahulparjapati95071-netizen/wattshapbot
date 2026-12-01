@@ -14,29 +14,103 @@ WHATSAPP_CHUNK_LIMIT = 3800
 LATEX_REPLACEMENTS: list[tuple[str, str]] = [
     (r"\\propto", "∝"),
     (r"\\pm", "±"),
+    (r"\\mp", "∓"),
     (r"\\times", "×"),
     (r"\\div", "÷"),
     (r"\\neq", "≠"),
     (r"\\leq?", "≤"),
     (r"\\geq?", "≥"),
     (r"\\approx", "≈"),
+    (r"\\equiv", "≡"),
+    (r"\\cong", "≅"),
+    (r"\\sim", "∼"),
+    (r"\\nparallel", "∦"),
+    (r"\\parallel", "∥"),
+    (r"\\perp", "⊥"),
+    (r"\\measuredangle", "∡"),
+    (r"\\angle\s*", "∠"),
+    (r"\\triangle\s*", "△"),
+    (r"\\therefore", "∴"),
+    (r"\\because", "∵"),
+    (r"\\alpha", "α"),
+    (r"\\beta", "β"),
+    (r"\\gamma", "γ"),
     (r"\\theta", "θ"),
+    (r"\\phi", "φ"),
+    (r"\\lambda", "λ"),
+    (r"\\mu", "μ"),
+    (r"\\rho", "ρ"),
+    (r"\\sigma", "σ"),
+    (r"\\omega", "ω"),
+    (r"\\Omega", "Ω"),
     (r"\\pi", "π"),
     (r"\\Delta", "Δ"),
-    (r"\\implies", "⇒"),
-    (r"\\iff", "⇔"),
-    (r"\\rightarrow|\\to", "→"),
-    (r"\\quad|\\qquad", " "),
+    (r"\\Sigma|\\sum", "Σ"),
+    (r"\\infty", "∞"),
+    (r"\\in\b", "∈"),
+    (r"\\notin\b", "∉"),
+    (r"\\subset(?:eq)?\b", "⊂"),
+    (r"\\cup\b", "∪"),
+    (r"\\cap\b", "∩"),
+    (r"\\forall\b", "∀"),
+    (r"\\exists\b", "∃"),
+    (r"\\implies|\\Rightarrow", "⇒"),
+    (r"\\iff|\\Leftrightarrow", "⇔"),
+    (r"\\leftrightarrow", "⇌"),
+    (r"\\longleftarrow|\\leftarrow", "←"),
+    (r"\\longrightarrow|\\rightarrow|\\to\b", "→"),
+    (r"\\quad|\\qquad|\\,|\\;|\\:", " "),
+    (r"\\!", ""),
     (r"\\cdot", "·"),
 ]
 
 
-SUBSCRIPT_MAP = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+SUBSCRIPT_MAP = str.maketrans(
+    "0123456789+-=()aehijklmnoprstuvx",
+    "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ",
+)
+SUPERSCRIPT_MAP = str.maketrans(
+    "0123456789+-=()ni",
+    "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ",
+)
 
 
 def _replace_subscript(match: re.Match[str]) -> str:
-    digits = match.group(1) or match.group(2) or ""
-    return digits.translate(SUBSCRIPT_MAP)
+    content = match.group(1) or match.group(2) or match.group(3) or ""
+    return content.translate(SUBSCRIPT_MAP)
+
+
+def _replace_superscript(match: re.Match[str]) -> str:
+    content = match.group(1) or match.group(2) or match.group(3) or ""
+    return content.translate(SUPERSCRIPT_MAP)
+
+
+def _expand_ce_chat(text: str) -> str:
+    """Convert \\ce{...} chemical notation into clean Unicode reaction text."""
+    pattern = re.compile(r"\\ce\{((?:[^{}]|\{[^{}]*\})*)\}")
+
+    def _fmt(match: re.Match[str]) -> str:
+        body = match.group(1).strip()
+        body = body.replace("<=>", " ⇌ ").replace("<->", " ⇌ ")
+        body = body.replace("->", " → ").replace("<-", " ← ")
+        body = re.sub(r"(?<=[A-Za-z)\]])(\d+)", lambda dm: dm.group(1).translate(SUBSCRIPT_MAP), body)
+        body = re.sub(r"\^\{([0-9]*[+-])\}", lambda cm: cm.group(1).translate(SUPERSCRIPT_MAP), body)
+        return body
+
+    prev = None
+    out = text
+    while prev != out:
+        prev = out
+        out = pattern.sub(_fmt, out)
+    return out
+
+
+def _format_frac(match: re.Match[str]) -> str:
+    num = match.group(1).strip()
+    den = match.group(2).strip()
+    num_fmt = num if re.match(r"^[A-Za-z0-9.]+$", num) else f"({num})"
+    den_fmt = den if re.match(r"^[A-Za-z0-9.]+$", den) else f"({den})"
+    return f"{num_fmt}/{den_fmt}"
 
 
 def days_until_board_exam(now_ist: datetime | None = None) -> int:
@@ -51,7 +125,27 @@ def latex_to_unicode(text: str) -> str:
         return ""
 
     cleaned = text.replace("$", "")
-    cleaned = re.sub(r"\\text\{([^{}]*)\}", r"\1", cleaned)
+    cleaned = re.sub(r"\\\[|\\\]|\\\(|\\\)", "", cleaned)
+    cleaned = re.sub(
+        r"\\(?:begin|end)\{(?:aligned|align\*?|gather\*?|cases|array)\}(?:\{[^{}]*\})?",
+        "",
+        cleaned,
+    )
+    if r"\ce{" in cleaned:
+        cleaned = _expand_ce_chat(cleaned)
+
+    cleaned = re.sub(r"\\left\s*([(\[{|.])", r"\1", cleaned)
+    cleaned = re.sub(r"\\right\s*([)\]}|.])", r"\1", cleaned)
+    cleaned = re.sub(r"\\(?:left|right)\b", "", cleaned)
+
+    # Unwrap \text{...}, \mathrm{...}, etc. iteratively so nested braces flatten cleanly.
+    for _ in range(4):
+        cleaned = re.sub(
+            r"\\(?:text|mathrm|mathbf|textbf|textit|operatorname)\{([^{}]*)\}",
+            r"\1",
+            cleaned,
+        )
+
     cleaned = re.sub(
         r"\\xrightarrow\[([^\]]*)\]\{([^{}]*)\}",
         lambda m: f" → ({m.group(2).strip()} / {m.group(1).strip()}) "
@@ -61,27 +155,57 @@ def latex_to_unicode(text: str) -> str:
     )
     cleaned = re.sub(r"\\xrightarrow\{([^{}]*)\}", r" → (\1) ", cleaned)
 
-    # Convert simple fractions and square roots iteratively for nested expressions.
-    for _ in range(3):
-        cleaned = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"(\1)/(\2)", cleaned)
+    cleaned = cleaned.replace(r"\tfrac", r"\frac").replace(r"\dfrac", r"\frac")
+    cleaned = re.sub(r"\\displaystyle\b", "", cleaned)
+
+    # Convert fractions and square roots iteratively for nested expressions.
+    for _ in range(4):
+        cleaned = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", _format_frac, cleaned)
         cleaned = re.sub(r"\\sqrt\{([^{}]+)\}", r"√(\1)", cleaned)
+
+    cleaned = re.sub(r"\^\s*\{\s*\\circ\s*\}|\^\s*\\circ|\\circ|\\degree\b", "°", cleaned)
+    cleaned = re.sub(
+        r"\\(sin|cos|tan|cosec|csc|sec|cot|log|ln|lim|max|min)\b",
+        r"\1",
+        cleaned,
+    )
 
     for pattern, symbol in LATEX_REPLACEMENTS:
         cleaned = re.sub(pattern, symbol, cleaned)
 
-    cleaned = re.sub(r"_\{(\d+)\}|_(\d)", _replace_subscript, cleaned)
-    cleaned = cleaned.replace("^2", "²").replace("^{2}", "²")
-    cleaned = cleaned.replace("^3", "³").replace("^{3}", "³")
+    cleaned = re.sub(r"\\bar\{([A-Za-z0-9])\}", lambda m: f"{m.group(1)}\u0304", cleaned)
+    cleaned = re.sub(r"\\(?:overline|vec|hat|bar)\{([^{}]+)\}", r"\1", cleaned)
+
+    cleaned = re.sub(
+        r"_\{([0-9+\-=()aehijklmnoprstuvx]+)\}|_([0-9])|(?<=[A-Za-z0-9)\]])_([ni])(?![A-Za-z0-9_])",
+        _replace_subscript,
+        cleaned,
+    )
+    cleaned = re.sub(
+        r"\^\{([0-9+\-=()ni]+)\}|\^([0-9])|\^([ni])(?![A-Za-z0-9_])",
+        _replace_superscript,
+        cleaned,
+    )
+
+    cleaned = cleaned.replace(r"\{", "{").replace(r"\}", "}")
+    cleaned = re.sub(r"\\[a-zA-Z]+", "", cleaned)
+    cleaned = re.sub(r"\{([A-Za-z0-9+\-*/=.]+)\}", r"\1", cleaned)
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"[ \t]+\n", "\n", cleaned)
     return cleaned.strip()
 
 
 def _normalize_plain_markdown(text: str) -> str:
     """Convert standard Markdown headings/bold/bullets into clean chat formatting."""
-    cleaned = re.sub(r"^#{1,6}[ \t]+(.+?)[ \t]*$", r"*\1*", text, flags=re.MULTILINE)
-    cleaned = re.sub(r"\*\*([^*\n]+)\*\*", r"*\1*", cleaned)
-    cleaned = re.sub(r"^[ \t]*\*[ \t]+", "• ", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"\*\*([^*\n]+)\*\*", r"*\1*", text)
     cleaned = re.sub(r"^[ \t]*-{3,}[ \t]*$", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(
+        r"^#{1,6}[ \t]+(.+?)[ \t]*$",
+        lambda m: f"*{m.group(1).strip().strip('*').strip()}*",
+        cleaned,
+        flags=re.MULTILINE,
+    )
+    cleaned = re.sub(r"^[ \t]*[\*\-][ \t]+", "• ", cleaned, flags=re.MULTILINE)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
 
