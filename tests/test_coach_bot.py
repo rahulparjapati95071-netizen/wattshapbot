@@ -17,6 +17,7 @@ from coach_client import (
     ask_study_coach_api,
     extract_image_prompt,
     extract_pdf_topic,
+    inspect_audio_message,
     inspect_homework_file,
     inspect_homework_image,
     load_dotenv_if_present,
@@ -33,6 +34,7 @@ from coach_formatter import (
 from math_renderer import latex_to_clean_unicode, render_latex_to_png, sanitize_latex
 from pdf_generator import build_study_pdf
 from telegram_bot import (
+    clear_seen_updates,
     extract_telegram_event,
     fetch_and_handle_updates,
     handle_telegram_event,
@@ -839,3 +841,153 @@ def test_telegram_document_upload_and_reply_message_handling(monkeypatch):
         assert mock_pdf.call_args.args[0] == "Triangles BPT Notes"
         assert "AD/DB = AE/EC" in mock_pdf.call_args.kwargs["source_context"]
         mock_doc.assert_called_once()
+
+
+def test_telegram_audio_voice_multilingual_and_deduplication(monkeypatch):
+    clear_seen_updates()
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot_tok")
+    monkeypatch.setenv("GEMINI_API_KEY", "gem_tok")
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
+
+    # 1. Telegram voice note, audio file, and audio document are all extracted as event_type="audio"
+    voice_evt = extract_telegram_event(
+        {
+            "update_id": 9001,
+            "message": {
+                "chat": {"id": 77},
+                "voice": {"file_id": "voice_1", "mime_type": "audio/ogg", "file_size": 4096},
+            },
+        }
+    )
+    assert voice_evt is not None
+    assert voice_evt.event_type == "audio"
+    assert voice_evt.file_id == "voice_1"
+    assert voice_evt.mime_type == "audio/ogg"
+    assert voice_evt.update_id == 9001
+
+    mp3_evt = extract_telegram_event(
+        {
+            "update_id": 9002,
+            "message": {
+                "chat": {"id": 77},
+                "audio": {
+                    "file_id": "audio_mp3_1",
+                    "file_name": "pregunta.mp3",
+                    "mime_type": "audio/mpeg",
+                    "file_size": 8192,
+                },
+                "caption": "Explica paso a paso",
+            },
+        }
+    )
+    assert mp3_evt is not None
+    assert mp3_evt.event_type == "audio"
+    assert mp3_evt.file_name == "pregunta.mp3"
+    assert mp3_evt.mime_type == "audio/mpeg"
+
+    doc_audio_evt = extract_telegram_event(
+        {
+            "update_id": 9003,
+            "message": {
+                "chat": {"id": 77},
+                "document": {
+                    "file_id": "doc_m4a_1",
+                    "file_name": "japanese_doubt.m4a",
+                    "mime_type": "application/octet-stream",
+                    "file_size": 2048,
+                },
+            },
+        }
+    )
+    assert doc_audio_evt is not None
+    assert doc_audio_evt.event_type == "audio"
+    assert doc_audio_evt.file_id == "doc_m4a_1"
+
+    # 2. Audio inspection allows any language in the world and preserves native script output
+    settings = CoachSettings(
+        api_base="https://example.com/api",
+        web_app_url="https://cbse-ai-study-coach-cbqj.vercel.app",
+        gemini_api_key="gem_tok",
+    )
+    japanese_reply = "*聞いた内容:* 「オームの法則を説明してください。」\n\n*説明:*\n電圧 V は電流 I に比例します（V = IR）。"
+    with patch("coach_client._call_gemini", return_value=japanese_reply) as mock_gem:
+        out = inspect_audio_message(b"OggS_audio_bytes", "audio/ogg", "", settings)
+        parts_sent = mock_gem.call_args.args[0]
+        assert "ANY language or dialect in the world" in parts_sent[0]["text"]
+        assert parts_sent[1]["inline_data"]["mime_type"] == "audio/ogg"
+        assert "聞いた内容" in out
+        assert "V = IR" in out
+
+    # MP3 via inspect_homework_file (e.g. replying to an audio message) normalizes audio/mpeg -> audio/mp3
+    spanish_reply = "*Escuchado:* ¿Qué es la fotosíntesis?\n\nLas plantas usan luz solar para producir glucosa."
+    with patch("coach_client._call_gemini", return_value=spanish_reply) as mock_gem:
+        out_es = inspect_homework_file(
+            b"ID3_mp3_bytes",
+            "audio/mpeg",
+            "Responde en español",
+            settings,
+            filename="pregunta.mp3",
+        )
+        parts_sent = mock_gem.call_args.args[0]
+        assert parts_sent[1]["inline_data"]["mime_type"] == "audio/mp3"
+        assert "fotosíntesis" in out_es
+
+    # 3. Large audio (> 12 MB) uses Gemini Files API upload rather than oversized inline_data
+    with (
+        patch("coach_client._upload_gemini_media_file", return_value="https://generativelanguage.googleapis.com/v1beta/files/abc123") as mock_upload,
+        patch("coach_client._call_gemini", return_value="*Heard:* Long lecture\n\nSummary here.") as mock_gem,
+    ):
+        large_bytes = b"a" * (12 * 1024 * 1024 + 10)
+        large_out = inspect_audio_message(large_bytes, "audio/x-wav", "", settings, filename="lecture.wav")
+        mock_upload.assert_called_once()
+        assert mock_upload.call_args.args[1] == "audio/wav"
+        parts_sent = mock_gem.call_args.args[0]
+        assert parts_sent[1]["file_data"]["file_uri"].endswith("/abc123")
+        assert "Summary here." in large_out
+
+    # 4. Telegram handle_telegram_event processes audio instead of sending the "unsupported" menu
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=b"OggS_bytes") as mock_dl,
+        patch("telegram_bot.inspect_audio_message", return_value="*Heard:* Explain Ohm's Law\n\nV = IR") as mock_audio,
+        patch("telegram_bot.send_telegram_message") as mock_send,
+    ):
+        handle_telegram_event(voice_evt, bot_token="bot_tok")
+        mock_dl.assert_called_once_with("bot_tok", "voice_1")
+        mock_audio.assert_called_once()
+        sent_text = mock_send.call_args.args[2]
+        assert "V = IR" in sent_text
+        assert "Right now I support" not in sent_text
+
+    # 5. Webhook deduplicates repeated update_id deliveries so the bot never replies twice
+    webhook_update = {
+        "update_id": 9010,
+        "message": {
+            "chat": {"id": 77},
+            "voice": {"file_id": "voice_dup", "mime_type": "audio/ogg", "file_size": 500},
+        },
+    }
+    with patch("app.handle_telegram_event") as mock_bg:
+        r1 = client.post("/telegram/webhook", json=webhook_update)
+        r2 = client.post("/telegram/webhook", json=webhook_update)
+        assert r1.status_code == 200 and r2.status_code == 200
+        mock_bg.assert_called_once()
+
+    # 6. Polling advances offset even if one update raises an error, and ignores duplicate update_ids
+    poll_resp = Mock()
+    poll_resp.raise_for_status.return_value = None
+    poll_resp.json.return_value = {
+        "ok": True,
+        "result": [
+            {"update_id": 9020, "message": {"chat": {"id": 77}, "text": "hello"}},
+            {"update_id": 9020, "message": {"chat": {"id": 77}, "text": "hello"}},
+            {"update_id": 9021, "message": {"chat": {"id": 77}, "text": "world"}},
+        ],
+    }
+    with (
+        patch("telegram_bot.requests.get", return_value=poll_resp),
+        patch("telegram_bot.handle_telegram_event", side_effect=[RuntimeError("network blip"), None]) as mock_poll_handle,
+    ):
+        next_offset = fetch_and_handle_updates("bot_tok", offset=9020, timeout=5)
+        assert next_offset == 9022
+        assert mock_poll_handle.call_count == 2

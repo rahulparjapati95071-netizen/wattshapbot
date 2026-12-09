@@ -1,0 +1,345 @@
+"""End-to-end educational visual research, fallback diagramming, and inline PDF placement pipeline."""
+
+from __future__ import annotations
+
+import base64
+from dataclasses import replace
+from datetime import datetime, timezone
+import hashlib
+import logging
+import time
+from typing import Callable
+
+from diagram_renderer import render_diagram
+from image_research.chapter_detector import detect_subject_and_chapter
+from image_research.image_cache import ImageAssetCache
+from image_research.image_download import download_image_bytes
+from image_research.image_license import format_attribution_text, verify_image_license
+from image_research.image_relevance import (
+    RELEVANCE_ACCEPTABLE_THRESHOLD,
+    RELEVANCE_GOOD_THRESHOLD,
+    score_image_relevance,
+)
+from image_research.image_search import search_educational_images
+from image_research.image_validation import validate_image_bytes
+from image_research.types import ImageAsset, SearchCandidate, SubjectChapterInfo, VisualPlanItem
+from image_research.visual_planner import build_visual_content_plan
+from pdf_templates import (
+    BulletBlock,
+    ContentBlock,
+    DefinitionBlock,
+    DiagramBlock,
+    FormulaBlock,
+    ParagraphBlock,
+    ReactionBlock,
+    StudyDocument,
+    StudySection,
+    TableBlock,
+    TimelineBlock,
+)
+
+logger = logging.getLogger("study_coach_bot.visual_pipeline")
+
+DEFAULT_RESEARCH_TIME_BUDGET_SECONDS = 16.0
+
+
+def _bytes_to_data_uri(data: bytes, mime_type: str) -> str:
+    b64 = base64.b64encode(data).decode("ascii")
+    return f"data:{mime_type};base64,{b64}"
+
+
+def _build_generated_asset(
+    plan_item: VisualPlanItem,
+    chapter_info: SubjectChapterInfo,
+) -> ImageAsset | None:
+    """Try building an original procedural SVG/Matplotlib diagram for `plan_item`."""
+    key = plan_item.fallback_diagram_key or plan_item.concept
+    rendered = render_diagram(
+        diagram_key=key,
+        title=plan_item.concept,
+        caption=plan_item.caption or plan_item.concept,
+        labels=(),
+    )
+    if rendered is None:
+        return None
+    mime = "image/svg+xml" if rendered.is_svg else "image/png"
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    aid = hashlib.sha256(f"gen::{chapter_info.chapter}::{plan_item.concept}".encode("utf-8")).hexdigest()[:12]
+    return ImageAsset(
+        asset_id=f"gen_{aid}",
+        local_path="",
+        original_url="",
+        source_page_url="",
+        source_name="CBSE Class 10 AI Study Coach (Original Educational Illustration)",
+        title=plan_item.concept,
+        creator="CBSE Class 10 AI Study Coach Diagram Engine",
+        license_name="Original Generated Educational Diagram",
+        license_url="",
+        attribution_text="Original Educational Illustration (Generated for NCERT Study Notes)",
+        access_date=today,
+        mime_type=mime,
+        width=520,
+        height=int(round(520 / max(0.3, rendered.aspect_ratio))),
+        file_size=len(rendered.data),
+        subject=chapter_info.subject,
+        chapter=chapter_info.chapter,
+        concept=plan_item.concept,
+        relevance_score=95,
+        validation_status="generated",
+        origin_type="generated_diagram",
+        caption=rendered.caption or plan_item.caption or plan_item.concept,
+        data_bytes=rendered.data,
+    )
+
+
+def research_visual_for_plan_item(
+    plan_item: VisualPlanItem,
+    chapter_info: SubjectChapterInfo,
+    *,
+    enable_web_search: bool = True,
+    cache: ImageAssetCache | None = None,
+    search_fn: Callable[[str], list[SearchCandidate]] | None = None,
+    download_fn: Callable[[str], tuple[bytes, str] | None] | None = None,
+) -> ImageAsset | None:
+    """Resolve a single VisualPlanItem via cache, verified web search, or original diagram fallback."""
+    if plan_item.prefer_generated_diagram or not plan_item.allow_web_search or not enable_web_search:
+        gen_asset = _build_generated_asset(plan_item, chapter_info)
+        if gen_asset is not None:
+            return gen_asset
+        if not plan_item.allow_web_search or not enable_web_search:
+            return None
+
+    active_cache = cache or ImageAssetCache()
+    cached = active_cache.get(chapter_info.subject, chapter_info.chapter, plan_item.concept)
+    if cached is not None:
+        return cached
+
+    do_search = search_fn or (lambda q: search_educational_images(q, limit=6))
+    do_download = download_fn or download_image_bytes
+
+    candidates = do_search(plan_item.search_query)
+    best_fallback_asset: ImageAsset | None = None
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    for cand in candidates:
+        lic = verify_image_license(cand.license_name, cand.license_url, cand.usage_terms)
+        if not lic.allowed:
+            continue
+
+        pre_score = score_image_relevance(cand, plan_item, chapter_info, validation=None)
+        if pre_score < 45:
+            continue
+
+        dl = do_download(cand.original_url)
+        if dl is None:
+            continue
+        raw_bytes, dl_mime = dl
+
+        val = validate_image_bytes(
+            raw_bytes,
+            mime_hint=dl_mime or cand.mime_type,
+            url=cand.original_url,
+            title=cand.title,
+            description=cand.description,
+        )
+        if not val.ok:
+            continue
+
+        final_score = score_image_relevance(cand, plan_item, chapter_info, validation=val)
+        if final_score < RELEVANCE_ACCEPTABLE_THRESHOLD:
+            continue
+
+        aid = hashlib.sha256(cand.original_url.encode("utf-8")).hexdigest()[:14]
+        attr = format_attribution_text(
+            source_name=cand.source_name,
+            creator=cand.creator,
+            license_name=lic.normalized_license,
+            source_page_url=cand.source_page_url,
+            access_date=today,
+        )
+        asset = ImageAsset(
+            asset_id=f"web_{aid}",
+            local_path="",
+            original_url=cand.original_url,
+            source_page_url=cand.source_page_url,
+            source_name=cand.source_name,
+            title=cand.title or plan_item.concept,
+            creator=cand.creator,
+            license_name=lic.normalized_license,
+            license_url=cand.license_url,
+            attribution_text=attr,
+            access_date=today,
+            mime_type=val.mime_type,
+            width=val.width,
+            height=val.height,
+            file_size=val.file_size,
+            subject=chapter_info.subject,
+            chapter=chapter_info.chapter,
+            concept=plan_item.concept,
+            relevance_score=final_score,
+            validation_status="approved",
+            origin_type="web_verified",
+            caption=plan_item.caption or cand.title or plan_item.concept,
+            data_bytes=val.normalized_bytes,
+        )
+
+        if final_score >= RELEVANCE_GOOD_THRESHOLD:
+            return active_cache.put(asset)
+
+        if best_fallback_asset is None or final_score > best_fallback_asset.relevance_score:
+            best_fallback_asset = asset
+
+    if best_fallback_asset is not None:
+        return active_cache.put(best_fallback_asset)
+
+    # Academic & technical fallback to original generated diagram
+    return _build_generated_asset(plan_item, chapter_info)
+
+
+def _asset_to_diagram_block(asset: ImageAsset, plan_item: VisualPlanItem) -> DiagramBlock:
+    data_uri = _bytes_to_data_uri(asset.data_bytes, asset.mime_type) if asset.data_bytes else ""
+    return DiagramBlock(
+        title=plan_item.concept,
+        diagram_key=plan_item.fallback_diagram_key or plan_item.concept,
+        caption=asset.caption or plan_item.caption or asset.title,
+        labels=list(asset.labels),
+        image_data_uri=data_uri,
+        source_name=asset.source_name,
+        creator=asset.creator,
+        license_name=asset.license_name,
+        source_url=asset.source_page_url or asset.original_url,
+        access_date=asset.access_date,
+        origin_type=asset.origin_type,
+        relevance_score=asset.relevance_score,
+    )
+
+
+def _find_matching_diagram_idx(blocks: list[ContentBlock], plan_item: VisualPlanItem) -> int | None:
+    fb = (plan_item.fallback_diagram_key or "").lower()
+    concept_low = plan_item.concept.lower()
+    for i, blk in enumerate(blocks):
+        if not isinstance(blk, DiagramBlock):
+            continue
+        b_key = (blk.diagram_key or "").lower()
+        b_title = (blk.title or "").lower()
+        if (fb and (fb in b_key or fb in b_title)) or concept_low in b_title or b_title in concept_low:
+            return i
+    return None
+
+
+def _insert_block_near_explanation(blocks: list[ContentBlock], new_block: DiagramBlock) -> list[ContentBlock]:
+    """Place a DiagramBlock immediately after the first explanatory block in a section."""
+    out = list(blocks)
+    insert_at = len(out)
+    for idx, blk in enumerate(out):
+        if isinstance(blk, (ParagraphBlock, DefinitionBlock, FormulaBlock, ReactionBlock, TimelineBlock, BulletBlock)):
+            insert_at = idx + 1
+            break
+    out.insert(insert_at, new_block)
+    return out
+
+
+def enrich_study_document_with_visuals(
+    doc: StudyDocument,
+    *,
+    topic: str = "",
+    enable_web_search: bool = True,
+    time_budget_seconds: float = DEFAULT_RESEARCH_TIME_BUDGET_SECONDS,
+    cache: ImageAssetCache | None = None,
+    search_fn: Callable[[str], list[SearchCandidate]] | None = None,
+    download_fn: Callable[[str], tuple[bytes, str] | None] | None = None,
+) -> tuple[StudyDocument, list[ImageAsset]]:
+    """Plan, research, validate, and place educational images inline inside a StudyDocument."""
+    if not doc.sections:
+        return doc, []
+
+    info = detect_subject_and_chapter(topic or doc.title, doc)
+    plan = build_visual_content_plan(info, doc)
+    if not plan:
+        return doc, []
+
+    started = time.monotonic()
+    resolved_assets: list[ImageAsset] = []
+    updated_sections = [StudySection(sec.heading, list(sec.blocks)) for sec in doc.sections]
+
+    for sec_idx, plan_item in plan:
+        allow_web_now = enable_web_search and ((time.monotonic() - started) < time_budget_seconds)
+        try:
+            asset = research_visual_for_plan_item(
+                plan_item,
+                info,
+                enable_web_search=allow_web_now,
+                cache=cache,
+                search_fn=search_fn,
+                download_fn=download_fn,
+            )
+        except Exception as exc:
+            logger.warning("Visual research skipped for '%s': %s", plan_item.concept, exc)
+            asset = _build_generated_asset(plan_item, info)
+
+        if asset is None:
+            continue
+
+        resolved_assets.append(asset)
+        target_sec = updated_sections[min(sec_idx, len(updated_sections) - 1)]
+        diag_blk = _asset_to_diagram_block(asset, plan_item)
+
+        existing_idx = _find_matching_diagram_idx(target_sec.blocks, plan_item)
+        if existing_idx is not None:
+            existing = target_sec.blocks[existing_idx]
+            assert isinstance(existing, DiagramBlock)
+            # Only overwrite if existing block has no raster image yet
+            if not existing.image_data_uri:
+                target_sec.blocks[existing_idx] = replace(
+                    diag_blk,
+                    title=existing.title or diag_blk.title,
+                    caption=existing.caption or diag_blk.caption,
+                    labels=existing.labels or diag_blk.labels,
+                )
+        else:
+            target_sec.blocks = _insert_block_near_explanation(target_sec.blocks, diag_blk)
+
+    # Number all DiagramBlocks sequentially and gather external references
+    fig_num = 1
+    ref_rows: list[list[str]] = []
+    for sec in updated_sections:
+        numbered_blocks: list[ContentBlock] = []
+        for blk in sec.blocks:
+            if isinstance(blk, DiagramBlock):
+                numbered = replace(blk, figure_number=fig_num)
+                numbered_blocks.append(numbered)
+                if numbered.origin_type == "web_verified" and (numbered.source_url or numbered.source_name):
+                    src_detail = numbered.source_name or "Verified Source"
+                    creator_detail = numbered.creator or "Not specified by source"
+                    ref_rows.append([
+                        f"Fig. {fig_num}",
+                        f"{numbered.title} ({src_detail}; Creator: {creator_detail})",
+                        numbered.license_name or "Verified Open License",
+                        numbered.source_url or "-",
+                    ])
+                fig_num += 1
+            else:
+                numbered_blocks.append(blk)
+        sec.blocks = numbered_blocks
+
+    has_ref_section = any("image sources" in s.heading.lower() for s in updated_sections)
+    if ref_rows and not has_ref_section:
+        updated_sections.append(
+            StudySection(
+                heading="Image Sources and References",
+                blocks=[
+                    ParagraphBlock(
+                        "All externally sourced educational visuals in this PDF were verified for academic "
+                        "relevance, visual clarity, and reuse permission."
+                    ),
+                    TableBlock(
+                        headers=["Fig.", "Visual & Attribution", "License", "Source URL"],
+                        rows=ref_rows,
+                        caption="External Educational Image Attributions",
+                    ),
+                ],
+            )
+        )
+
+    enriched_doc = replace(doc, sections=updated_sections)
+    return enriched_doc, resolved_assets

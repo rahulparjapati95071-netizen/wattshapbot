@@ -498,8 +498,24 @@ def render_revision_box(pdf: AcademicPDF, block: RevisionBoxBlock) -> None:
     draw_styled_card(pdf, COLORS.light_bg, COLORS.primary, _draw, min_est_mm=26.0)
 
 
+def _build_diagram_attribution_line(block: DiagramBlock) -> str:
+    """Format honest source/license credit below a rendered diagram without inventing fields."""
+    if block.origin_type == "web_verified" and (block.source_name or block.license_name):
+        parts: list[str] = []
+        if block.source_name:
+            parts.append(f"Source: {block.source_name}")
+        if block.creator:
+            parts.append(f"Creator: {block.creator}")
+        if block.license_name:
+            parts.append(f"License: {block.license_name}")
+        return sanitize_text_for_pdf("  |  ".join(parts))
+    if block.origin_type == "generated_diagram":
+        return "Illustration: Original Educational Diagram (CBSE Study Coach)"
+    return ""
+
+
 def render_diagram_block(pdf: AcademicPDF, block: DiagramBlock) -> None:
-    """Render a centered diagram preserving aspect ratio and preventing page-boundary clipping."""
+    """Render a centered diagram preserving aspect ratio, caption, attribution, and page-boundary safety."""
     rendered = render_diagram(
         diagram_key=block.diagram_key,
         title=block.title,
@@ -510,8 +526,31 @@ def render_diagram_block(pdf: AcademicPDF, block: DiagramBlock) -> None:
     if rendered is None:
         return
 
+    cap_raw = sanitize_text_for_pdf(rendered.caption or block.title)
+    fig_prefix = f"Figure {block.figure_number}. " if block.figure_number > 0 else "Figure: "
+    cap_text = f"{fig_prefix}{cap_raw}" if cap_raw else ""
+    attr_text = _build_diagram_attribution_line(block)
+
+    text_w = CONTENT_WIDTH_MM - 10.0
+
+    # Measure exact caption + attribution height before allocating box height
+    cap_h = 0.0
+    attr_h = 0.0
+    with pdf.offset_rendering():
+        if cap_text:
+            pdf.set_xy(MARGIN_LEFT_MM + 5.0, pdf.t_margin)
+            pdf.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.caption_pt)
+            pdf.multi_cell(text_w, TYPE_SCALE.caption_lh, cap_text, align="C")
+            cap_h = max(4.5, pdf.get_y() - pdf.t_margin)
+        if attr_text:
+            pdf.set_xy(MARGIN_LEFT_MM + 5.0, pdf.t_margin)
+            pdf.set_font(PRIMARY_FONT_FAMILY, "I", TYPE_SCALE.footer_pt)
+            pdf.multi_cell(text_w, 4.2, attr_text, align="C")
+            attr_h = max(4.0, pdf.get_y() - pdf.t_margin)
+
+    text_block_h = (cap_h + 2.0 if cap_h else 0.0) + (attr_h + 1.5 if attr_h else 0.0)
     max_img_w = CONTENT_WIDTH_MM - 14.0  # 156 mm
-    max_img_h = 98.0
+    max_img_h = max(62.0, min(96.0, PRINTABLE_HEIGHT_MM - text_block_h - 28.0))
     ratio = max(0.25, min(6.0, rendered.aspect_ratio))
 
     img_w = max_img_w
@@ -520,8 +559,9 @@ def render_diagram_block(pdf: AcademicPDF, block: DiagramBlock) -> None:
         img_h = max_img_h
         img_w = img_h * ratio
 
-    total_box_h = img_h + 18.0
-    ensure_space(pdf, total_box_h + 4.0)
+    total_box_h = 4.0 + img_h + 3.0 + text_block_h + 3.0
+    if (PRINTABLE_BOTTOM_MM - pdf.get_y()) < (total_box_h + 2.0):
+        pdf.add_page()
 
     box_y = pdf.get_y()
     pdf.set_fill_color(*COLORS.white)
@@ -533,12 +573,19 @@ def render_diagram_block(pdf: AcademicPDF, block: DiagramBlock) -> None:
     img_y = box_y + 4.0
     pdf.image(io.BytesIO(rendered.data), x=img_x, y=img_y, w=img_w, h=img_h)
 
-    cap_text = sanitize_text_for_pdf(rendered.caption or block.title)
+    cursor_y = img_y + img_h + 2.8
     if cap_text:
-        pdf.set_xy(MARGIN_LEFT_MM + 4.0, img_y + img_h + 2.5)
-        pdf.set_font(PRIMARY_FONT_FAMILY, "I", TYPE_SCALE.caption_pt)
+        pdf.set_xy(MARGIN_LEFT_MM + 5.0, cursor_y)
+        pdf.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.caption_pt)
+        pdf.set_text_color(*COLORS.primary)
+        pdf.multi_cell(text_w, TYPE_SCALE.caption_lh, cap_text, align="C")
+        cursor_y = pdf.get_y() + 1.0
+
+    if attr_text:
+        pdf.set_xy(MARGIN_LEFT_MM + 5.0, cursor_y)
+        pdf.set_font(PRIMARY_FONT_FAMILY, "I", TYPE_SCALE.footer_pt)
         pdf.set_text_color(*COLORS.text_secondary)
-        pdf.multi_cell(CONTENT_WIDTH_MM - 8.0, TYPE_SCALE.caption_lh, f"Figure: {cap_text}", align="C")
+        pdf.multi_cell(text_w, 4.2, attr_text, align="C")
 
     pdf.set_y(box_y + total_box_h + 3.5)
 

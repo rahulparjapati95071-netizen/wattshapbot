@@ -19,6 +19,7 @@ from coach_client import (
 )
 from coach_formatter import days_until_board_exam
 from telegram_bot import (
+    claim_telegram_update,
     configure_telegram_webhook,
     extract_telegram_event,
     handle_telegram_event,
@@ -148,7 +149,7 @@ async def receive_telegram_webhook(
 
     payload = await request.json()
     event = extract_telegram_event(payload)
-    if event is not None:
+    if event is not None and claim_telegram_update(event.update_id):
         background_tasks.add_task(handle_telegram_event, event)
 
     return {"status": "ok"}

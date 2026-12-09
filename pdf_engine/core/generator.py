@@ -36,11 +36,25 @@ def render_study_document_pdf(
     doc: StudyDocument,
     *,
     validate: bool = True,
+    enrich_visuals: bool = False,
+    enable_web_search: bool = True,
 ) -> tuple[bytes, str]:
     """Render a StudyDocument into a validated A4 PDF with Cover Page, Dynamic TOC, and Subject Template."""
     clean_doc, ncert_fixes = apply_ncert_verified_corrections(doc)
     if ncert_fixes:
         logger.info("Applied NCERT verified corrections (%s): %s", doc.title, ncert_fixes)
+
+    if enrich_visuals:
+        try:
+            from image_research.pipeline import enrich_study_document_with_visuals
+
+            clean_doc, _assets = enrich_study_document_with_visuals(
+                clean_doc,
+                topic=clean_doc.title,
+                enable_web_search=enable_web_search,
+            )
+        except Exception as exc:
+            logger.warning("Visual enrichment skipped safely (%s): %s", clean_doc.title, exc)
 
     template = get_subject_template(clean_doc.subject)
     prepared_doc = template.prepare_document(clean_doc)
@@ -100,7 +114,19 @@ def render_study_document_pdf(
     return pdf_bytes, make_pdf_filename(prepared_doc.title, prepared_doc.document_type, prepared_doc.subject)
 
 
-def build_study_pdf(topic: str, body_text: str, *, validate: bool = True) -> tuple[bytes, str]:
+def build_study_pdf(
+    topic: str,
+    body_text: str,
+    *,
+    validate: bool = True,
+    enrich_visuals: bool = False,
+    enable_web_search: bool = True,
+) -> tuple[bytes, str]:
     """Parse structured JSON or Markdown content and render a validated A4 study PDF."""
     doc = parse_study_document(clean_inline_prose(topic) or "Study Notes", body_text)
-    return render_study_document_pdf(doc, validate=validate)
+    return render_study_document_pdf(
+        doc,
+        validate=validate,
+        enrich_visuals=enrich_visuals,
+        enable_web_search=enable_web_search,
+    )

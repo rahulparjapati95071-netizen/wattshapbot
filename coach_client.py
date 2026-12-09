@@ -21,7 +21,28 @@ logger = logging.getLogger("study_coach_bot.client")
 DEFAULT_API_BASE = "https://cbse-ai-study-coach-4g8s.onrender.com/api"
 DEFAULT_WEB_URL = "https://cbse-ai-study-coach-cbqj.vercel.app"
 REQUEST_TIMEOUT_SECONDS = 40
+AUDIO_TIMEOUT_SECONDS = 60
 IMAGE_TIMEOUT_SECONDS = 30
+GEMINI_INLINE_MAX_BYTES = 12 * 1024 * 1024
+
+_AUDIO_EXTENSIONS = (
+    ".ogg", ".oga", ".opus", ".mp3", ".wav", ".m4a", ".aac",
+    ".flac", ".aiff", ".webm", ".amr", ".wma",
+)
+_AUDIO_MIME_ALIASES = {
+    "audio/mpeg": "audio/mp3",
+    "audio/x-mpeg": "audio/mp3",
+    "audio/x-mp3": "audio/mp3",
+    "audio/opus": "audio/ogg",
+    "application/ogg": "audio/ogg",
+    "audio/x-wav": "audio/wav",
+    "audio/wave": "audio/wav",
+    "audio/x-m4a": "audio/mp4",
+    "audio/m4a": "audio/mp4",
+    "audio/x-aac": "audio/aac",
+    "audio/x-flac": "audio/flac",
+    "audio/x-aiff": "audio/aiff",
+}
 
 LIVE_WEB_SEARCH_REGEX = re.compile(
     r"\b(latest|recent|current|update|updates|pattern|blueprint|marking\s*scheme|"
@@ -105,7 +126,8 @@ def build_menu_text(web_url: str) -> str:
         "• *image <prompt>* — Create a study diagram or illustration\n"
         "• *plan* — Today's Class 10 revision target\n"
         "• *app* — Direct links to Notes, Visual & Test Studios\n"
-        "• *Send a Photo* — Notebook / homework doubt scan\n\n"
+        "• *Send a Photo* — Notebook / homework doubt scan\n"
+        "• *Send Voice / Audio* — Ask in any language in the world\n\n"
         f"Full Web App: {web_url}"
     )
 
@@ -129,6 +151,7 @@ def _call_gemini(
     api_key: str,
     use_search: bool = False,
     json_mode: bool = False,
+    timeout_seconds: int = REQUEST_TIMEOUT_SECONDS,
 ) -> str:
     """Call Gemini Flash models with fallback (optionally with Google Search or JSON output)."""
     payload: dict[str, Any] = {"contents": [{"parts": parts}]}
@@ -151,7 +174,7 @@ def _call_gemini(
             response = requests.post(
                 endpoint,
                 json=payload,
-                timeout=REQUEST_TIMEOUT_SECONDS,
+                timeout=timeout_seconds,
             )
             response.raise_for_status()
             data = response.json()
@@ -374,14 +397,26 @@ def generate_study_pdf(
     topic: str,
     settings: CoachSettings,
     source_context: str = "",
+    *,
+    progress_callback: Any | None = None,
+    enable_web_search: bool = True,
 ) -> tuple[bytes, str]:
-    """Generate structured CBSE Class 10 study content and render a premium A4 PDF."""
-    from pdf_generator import build_study_pdf
-    from pdf_templates import detect_document_type, detect_subject
+    """Generate structured CBSE Class 10 study content, enrich with verified educational visuals, and render A4 PDF."""
+    from pdf_engine.core.generator import render_study_document_pdf
+    from pdf_templates import clean_inline_prose, detect_document_type, detect_subject, parse_study_document
 
     clean_topic = (topic or "").strip()
     if not clean_topic:
         raise ValueError("PDF topic cannot be empty.")
+
+    def _notify(msg: str) -> None:
+        if callable(progress_callback):
+            try:
+                progress_callback(msg)
+            except Exception:
+                pass
+
+    _notify("Preparing your chapter notes...")
 
     subject_hint = detect_subject(clean_topic)
     doc_type_hint = detect_document_type(clean_topic)
@@ -399,7 +434,7 @@ def generate_study_pdf(
         "Return ONLY valid JSON matching this schema (no markdown fences, no chat greetings, keep fields concise so JSON completes without truncation):\n"
         "{\n"
         '  "title": "Clean Formal Title (e.g. CBSE Class 10 Mathematics - Complete Formula Sheet)",\n'
-        '  "subject": "Mathematics | Science | Social Science | English | Hindi | Information Technology | Computer Applications | Sanskrit",\n'
+        '  "subject": "Mathematics | Science | Social Science | English | Hindi | Information Technology | Artificial Intelligence | Computer Applications | Sanskrit",\n'
         '  "sub_discipline": "Optional e.g. Physics | Chemistry | Biology | History | Geography | Political Science | Economics",\n'
         '  "document_type": "Formula Sheet | Study Notes | Revision Notes | Question Bank",\n'
         '  "overview": "1-2 crisp academic overview sentences.",\n'
@@ -412,7 +447,7 @@ def generate_study_pdf(
         '        {"type": "definition", "term": "...", "definition": "...", "example": "..."},\n'
         '        {"type": "formula", "name": "Formula Name", "latex": "x = \\\\frac{-b \\\\pm \\\\sqrt{b^2 - 4ac}}{2a}", "note": "Short variable key"},\n'
         '        {"type": "reaction", "name": "Reaction Name", "equation": "6\\\\mathrm{CO}_2 + 6\\\\mathrm{H}_2\\\\mathrm{O} \\\\rightarrow \\\\mathrm{C}_6\\\\mathrm{H}_{12}\\\\mathrm{O}_6 + 6\\\\mathrm{O}_2", "conditions": "Sunlight, Chlorophyll", "explanation": "..."},\n'
-        '        {"type": "diagram", "title": "...", "diagram_key": "human_heart | photosynthesis | digestive_system | respiratory_system | excretory_system | nephron | ohms_law | concave_mirror | right_triangle | parabola | marianne_germania | europe_unification", "caption": "...", "labels": ["..."]},\n'
+        '        {"type": "diagram", "title": "...", "diagram_key": "human_heart | photosynthesis | digestive_system | respiratory_system | excretory_system | nephron | ohms_law | concave_mirror | right_triangle | parabola | marianne_germania | europe_unification | bpt_triangle | circle_tangent | statistics_histogram | electrolysis_water | ph_scale | power_sharing | economic_sectors", "caption": "...", "labels": ["..."]},\n'
         '        {"type": "table", "caption": "...", "headers": ["Col1", "Col2"], "rows": [["a", "b"]]},\n'
         '        {"type": "timeline", "title": "...", "events": [{"year": "1919", "event": "..."}]},\n'
         '        {"type": "grammar", "rule": "...", "structure": "...", "examples": ["..."]},\n'
@@ -429,8 +464,8 @@ def generate_study_pdf(
         "- In 'latex' fields, put ONLY pure math expressions (NO English prose like 'To find roots'); put labels in 'name'.\n"
         "- Never use \\left, \\right, or HTML tags like <br>. Always double-escape LaTeX backslashes in JSON.\n"
         "- Mathematics: cover key NCERT concepts with 'formula' blocks (use \\frac, \\sqrt, \\pm, ^2, subscripts), a trig/stats/mensuration 'table', and solved 'qa' examples with 'steps'.\n"
-        "- Science: use 'definition', 'reaction', 'formula', 'diagram' (use digestive_system, respiratory_system, human_heart, excretory_system, nephron, photosynthesis, ohms_law, concave_mirror when relevant), 'bullets', and 'qa' blocks. Follow Class 10 NCERT strictly: distinguish maintenance life processes (Nutrition, Respiration, Transportation, Excretion) from growth/reproduction, and describe aerobic vs anaerobic respiration via the 3-carbon pyruvate pathway and large vs small energy release (never invent '38 ATP' for Class 10).\n"
-        "- Social Science: structure History/Geography/Civics/Economics with 'timeline' (key dates & significance), comparison 'table' (e.g. Unification architects, soil types), 'diagram' (marianne_germania or europe_unification when relevant), 'definition' cards, and 'qa' blocks formatted as numbered marking points for 3M/5M questions.\n"
+        "- Science: use 'definition', 'reaction', 'formula', 'diagram' (use digestive_system, respiratory_system, human_heart, excretory_system, nephron, photosynthesis, ohms_law, concave_mirror, electrolysis_water, ph_scale when relevant), 'bullets', and 'qa' blocks. Follow Class 10 NCERT strictly: distinguish maintenance life processes (Nutrition, Respiration, Transportation, Excretion) from growth/reproduction, and describe aerobic vs anaerobic respiration via the 3-carbon pyruvate pathway and large vs small energy release (never invent '38 ATP' for Class 10).\n"
+        "- Social Science: structure History/Geography/Civics/Economics with 'timeline' (key dates & significance), comparison 'table' (e.g. Unification architects, soil types), 'diagram' (marianne_germania, europe_unification, power_sharing, economic_sectors when relevant), 'definition' cards, and 'qa' blocks formatted as numbered marking points for 3M/5M questions.\n"
         "- English/Hindi: use 'grammar', 'letter' (for writing tasks), 'bullets', 'table', and 'qa' blocks (use proper Devanagari Unicode for Hindi).\n"
         "Keep every equation mathematically accurate and JSON compact."
     )
@@ -459,7 +494,21 @@ def generate_study_pdf(
             else ask_study_coach_api(fallback_prompt, settings)
         )
 
-    return build_study_pdf(clean_topic, raw_doc)
+    doc = parse_study_document(clean_inline_prose(clean_topic) or "Study Notes", raw_doc)
+    _notify("Finding relevant educational diagrams and checking sources...")
+    try:
+        from image_research.pipeline import enrich_study_document_with_visuals
+
+        doc, _assets = enrich_study_document_with_visuals(
+            doc,
+            topic=clean_topic,
+            enable_web_search=enable_web_search,
+        )
+    except Exception as exc:
+        logger.warning("Visual research enrichment failed safely for '%s': %s", clean_topic, exc)
+
+    _notify("Designing and validating your A4 PDF...")
+    return render_study_document_pdf(doc, validate=True, enrich_visuals=False)
 
 
 def _strip_slash_and_mention(user_text: str) -> str:
@@ -625,6 +674,171 @@ def route_user_text(
     return _ask_coach(raw, settings, reply_context=reply_context)
 
 
+def _is_audio_file(mime_type: str, filename: str = "") -> bool:
+    normalized = (mime_type or "").split(";", 1)[0].strip().lower()
+    lower_name = (filename or "").strip().lower()
+    return (
+        normalized.startswith("audio/")
+        or normalized == "application/ogg"
+        or lower_name.endswith(_AUDIO_EXTENSIONS)
+    )
+
+
+def _normalize_audio_mime_type(mime_type: str, filename: str = "") -> str:
+    """Normalize Telegram audio MIME types into Gemini-accepted audio/* types."""
+    cleaned = (mime_type or "").split(";", 1)[0].strip().lower()
+    if cleaned in _AUDIO_MIME_ALIASES:
+        return _AUDIO_MIME_ALIASES[cleaned]
+    if cleaned.startswith("audio/"):
+        return cleaned
+
+    lower_name = (filename or "").strip().lower()
+    ext_map = {
+        ".mp3": "audio/mp3",
+        ".wav": "audio/wav",
+        ".m4a": "audio/mp4",
+        ".aac": "audio/aac",
+        ".flac": "audio/flac",
+        ".aiff": "audio/aiff",
+        ".webm": "audio/webm",
+        ".ogg": "audio/ogg",
+        ".oga": "audio/ogg",
+        ".opus": "audio/ogg",
+    }
+    for ext, mapped in ext_map.items():
+        if lower_name.endswith(ext):
+            return mapped
+    return "audio/ogg"
+
+
+def _upload_gemini_media_file(file_bytes: bytes, mime_type: str, api_key: str) -> str:
+    """Upload larger audio/media files via Gemini Files API and return the file URI."""
+    resp = requests.post(
+        f"https://generativelanguage.googleapis.com/upload/v1beta/files?uploadType=media&key={api_key}",
+        headers={"Content-Type": mime_type},
+        data=file_bytes,
+        timeout=AUDIO_TIMEOUT_SECONDS,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    file_obj = data.get("file") or data
+    uri = str(file_obj.get("uri") or "").strip()
+    if not uri:
+        raise ValueError("Gemini Files API did not return a file URI.")
+    return uri
+
+
+def _build_audio_prompt(caption: str, reply_context: str = "", filename: str = "") -> str:
+    """Build a universal multilingual prompt so Gemini understands audio in any world language."""
+    trimmed_ctx = (reply_context or "").strip()[:3000]
+    ctx_block = (
+        f'\nReplied-to message context:\n"""\n{trimmed_ctx}\n"""\n'
+        if trimmed_ctx
+        else ""
+    )
+    trimmed_caption = (caption or "").strip()
+    caption_block = (
+        f"Student text caption / follow-up instruction: {trimmed_caption}\n"
+        if trimmed_caption
+        else ""
+    )
+    source_label = f"audio file ({filename})" if filename else "voice/audio message"
+
+    return (
+        f"You are CBSE Class 10 AI Study Coach and a universal multilingual assistant.\n"
+        f"Listen carefully to the attached {source_label}.\n\n"
+        "Multilingual Understanding & Language Rules:\n"
+        "1. The speaker may speak in ANY language or dialect in the world (English, Hindi, Bengali, "
+        "Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Urdu, Sanskrit, Arabic, "
+        "Spanish, French, German, Portuguese, Russian, Chinese, Japanese, Korean, Turkish, "
+        "Indonesian, Swahili, or mixed/code-switched speech like Hinglish, etc.).\n"
+        "2. Unless the speaker or the student's text caption explicitly asks to answer or translate "
+        "into a different target language, ALWAYS reply in the EXACT SAME language spoken in the audio, "
+        "using natural, fluent wording and proper native script.\n"
+        "3. Start with 1 brief line confirming what you heard/understood (e.g. `*Heard:* \"...\"` "
+        "or the natural equivalent in that language), then provide the complete answer.\n"
+        "4. If the audio asks a CBSE Class 10 / academic question, solve or explain it clearly and "
+        "step-by-step with accurate concepts and formulas. If it asks a general question, greeting, "
+        "or translation, answer directly and helpfully.\n"
+        "5. If the audio is silent, noise-only, or too unclear to understand, do NOT guess—politely "
+        "say that the audio was unclear and ask for a clearer recording.\n\n"
+        "Chat Formatting Rules:\n"
+        "- Never return JSON, raw LaTeX ($ or $$ or \\frac), ### headings, --- rules, or **double asterisks**.\n"
+        "- Use *single asterisks* for bold headings/key terms, • for bullets, numbered steps (1., 2., ...), "
+        "and clean Unicode symbols (², ³, √, ×, ÷, ±, °, θ, π, →, ∴, CO₂, H₂O).\n"
+        f"{ctx_block}"
+        f"{caption_block}"
+    )
+
+
+def inspect_audio_message(
+    audio_bytes: bytes,
+    mime_type: str,
+    caption: str,
+    settings: CoachSettings,
+    filename: str = "",
+    reply_context: str = "",
+) -> str:
+    """Understand a Telegram voice note or audio file in any language and generate a reply."""
+    from subject_engine import QuestionClassification
+
+    if not audio_bytes:
+        return "The audio file appears to be empty. Please record or send the audio again."
+
+    keys = _gemini_keys(settings)
+    if not keys:
+        return (
+            "Audio received! To enable voice & audio understanding in any language, set `GEMINI_API_KEY` "
+            f"on the server, or ask your question as text here or on {settings.web_app_url}/ai-coach"
+        )
+
+    normalized_mime = _normalize_audio_mime_type(mime_type, filename)
+    prompt = _build_audio_prompt(caption, reply_context=reply_context, filename=filename)
+    profile = QuestionClassification(
+        subject="Auto-Detect from Attached File",
+        language="Auto",
+        confidence="medium",
+    )
+
+    last_exc: Exception | None = None
+    for api_key in keys:
+        try:
+            if len(audio_bytes) <= GEMINI_INLINE_MAX_BYTES:
+                media_part: dict[str, Any] = {
+                    "inline_data": {
+                        "mime_type": normalized_mime,
+                        "data": base64.b64encode(audio_bytes).decode("ascii"),
+                    }
+                }
+            else:
+                file_uri = _upload_gemini_media_file(audio_bytes, normalized_mime, api_key)
+                media_part = {
+                    "file_data": {
+                        "mime_type": normalized_mime,
+                        "file_uri": file_uri,
+                    }
+                }
+
+            answer = _call_gemini(
+                [{"text": prompt}, media_part],
+                api_key,
+                timeout_seconds=AUDIO_TIMEOUT_SECONDS,
+            )
+            if answer:
+                return validate_and_clean_answer(
+                    answer,
+                    profile,
+                    question=caption or "Audio question",
+                ).cleaned_text
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("Gemini audio inspection failed; trying next key.", exc_info=True)
+
+    if last_exc:
+        raise last_exc
+    return "I could not understand the audio clearly. Please send a clearer voice message or type your question."
+
+
 def inspect_homework_file(
     file_bytes: bytes,
     mime_type: str,
@@ -633,8 +847,17 @@ def inspect_homework_file(
     filename: str = "",
     reply_context: str = "",
 ) -> str:
-    """Solve or explain an uploaded homework image, PDF, or text file with clean formatting."""
+    """Solve or explain an uploaded homework image, PDF, audio, or text file with clean formatting."""
     normalized_mime = (mime_type or "image/jpeg").split(";", 1)[0].strip().lower()
+    if _is_audio_file(normalized_mime, filename):
+        return inspect_audio_message(
+            file_bytes,
+            normalized_mime or "audio/ogg",
+            caption,
+            settings,
+            filename=filename,
+            reply_context=reply_context,
+        )
     if normalized_mime.startswith("text/") or filename.lower().endswith((".txt", ".md", ".csv")):
         text_body = file_bytes.decode("utf-8", errors="replace").strip()
         if not text_body:

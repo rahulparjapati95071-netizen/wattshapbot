@@ -47,7 +47,9 @@ def _estimate_first_block_keep_mm(block: ContentBlock | None, second_block: Cont
         return 118.0 + extra
     if isinstance(target, (LetterFormatBlock, QABlock, TableBlock, TimelineBlock)):
         return 66.0 + extra
-    if isinstance(target, (FormulaBlock, ReactionBlock, DefinitionBlock, GrammarRuleBlock, RevisionBoxBlock, ExamTipBlock, WarningBlock)):
+    if isinstance(target, RevisionBoxBlock):
+        return 78.0 + extra
+    if isinstance(target, (FormulaBlock, ReactionBlock, DefinitionBlock, GrammarRuleBlock, ExamTipBlock, WarningBlock)):
         return 50.0 + extra
     return 40.0 + extra
 

@@ -614,6 +614,21 @@ def render_diagram(
                 caption=caption or default_cap,
             )
 
+    try:
+        from image_research.diagram_fallback import generate_procedural_diagram
+
+        proc = generate_procedural_diagram(diagram_key or title, title=title, labels=labels)
+        if proc is not None:
+            p_bytes, p_svg, p_ratio, p_cap = proc
+            return RenderedDiagram(
+                data=p_bytes,
+                is_svg=p_svg,
+                aspect_ratio=p_ratio,
+                caption=caption or p_cap,
+            )
+    except Exception:
+        pass
+
     if labels:
         svg_bytes = _concept_flow_svg(title or "Concept Diagram", labels)
         w, h = _svg_viewbox_size(svg_bytes.decode("utf-8"))

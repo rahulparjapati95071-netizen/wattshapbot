@@ -114,6 +114,14 @@ class DiagramBlock:
     caption: str = ""
     labels: list[str] = field(default_factory=list)
     image_data_uri: str = ""
+    source_name: str = ""
+    creator: str = ""
+    license_name: str = ""
+    source_url: str = ""
+    access_date: str = ""
+    origin_type: str = ""
+    figure_number: int = 0
+    relevance_score: int = 0
 
 
 @dataclass(frozen=True)
@@ -500,7 +508,21 @@ def _block_from_dict(item: dict[str, Any]) -> ContentBlock | None:
         caption = clean_inline_prose(str(item.get("caption", "")))
         labels = [clean_inline_prose(str(lb)) for lb in (item.get("labels") or []) if str(lb).strip()]
         data_uri = str(item.get("image_data_uri") or item.get("data_uri") or "").strip()
-        return DiagramBlock(title, diagram_key, caption, labels, data_uri)
+        return DiagramBlock(
+            title=title,
+            diagram_key=diagram_key,
+            caption=caption,
+            labels=labels,
+            image_data_uri=data_uri,
+            source_name=clean_inline_prose(str(item.get("source_name", ""))),
+            creator=clean_inline_prose(str(item.get("creator", ""))),
+            license_name=clean_inline_prose(str(item.get("license_name", ""))),
+            source_url=str(item.get("source_url", "")).strip(),
+            access_date=str(item.get("access_date", "")).strip(),
+            origin_type=str(item.get("origin_type", "")).strip(),
+            figure_number=int(item.get("figure_number") or 0),
+            relevance_score=int(item.get("relevance_score") or 0),
+        )
 
     if btype in {"qa", "question", "solved_example"}:
         q = clean_inline_prose(str(item.get("question", "")))

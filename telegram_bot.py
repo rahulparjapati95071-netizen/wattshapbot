@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
 import html
 import logging
 import os
 import re
+import threading
 import time
 from typing import Any
 
@@ -19,6 +21,7 @@ from coach_client import (
     extract_pdf_topic,
     generate_study_image,
     generate_study_pdf,
+    inspect_audio_message,
     inspect_homework_file,
     inspect_homework_image,
     load_dotenv_if_present,
@@ -36,6 +39,13 @@ TELEGRAM_MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
 
 _IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 _DOCUMENT_EXTENSIONS = (".pdf", ".txt", ".md", ".csv")
+_AUDIO_EXTENSIONS = (
+    ".ogg", ".oga", ".opus", ".mp3", ".wav", ".m4a", ".aac",
+    ".flac", ".aiff", ".webm", ".amr", ".wma",
+)
+_MAX_SEEN_UPDATE_IDS = 2048
+_SEEN_UPDATE_IDS_LOCK = threading.Lock()
+_SEEN_UPDATE_IDS: OrderedDict[int, None] = OrderedDict()
 _VAGUE_REPLY_TARGETS = {
     "this",
     "it",
@@ -64,13 +74,33 @@ BOT_COMMANDS = [
 
 BOT_DESCRIPTION = (
     "24/7 CBSE Class 10 AI Study Coach (2026-27 Boards). Ask any Maths, Science, SST, "
-    "English, Hindi or IT doubt, create downloadable PDFs (/pdf), search the web for latest "
-    "exam patterns (/search), generate study images (/image), practice PYQs (/pyq), or send homework photos."
+    "English, Hindi or IT doubt, send voice/audio messages in any language, create downloadable "
+    "PDFs (/pdf), search the web (/search), generate study images (/image), practice PYQs (/pyq), "
+    "or send homework photos."
 )
 
 BOT_SHORT_DESCRIPTION = (
-    "24/7 CBSE Class 10 AI Study Coach — doubts, PDFs, web search, images, PYQs & notes."
+    "24/7 CBSE Class 10 AI Study Coach — doubts, multilingual audio, PDFs, search, images & PYQs."
 )
+
+
+def claim_telegram_update(update_id: int | None) -> bool:
+    """Return True the first time an update_id is seen; False for duplicate retries."""
+    if update_id is None:
+        return True
+    with _SEEN_UPDATE_IDS_LOCK:
+        if update_id in _SEEN_UPDATE_IDS:
+            return False
+        _SEEN_UPDATE_IDS[update_id] = None
+        while len(_SEEN_UPDATE_IDS) > _MAX_SEEN_UPDATE_IDS:
+            _SEEN_UPDATE_IDS.popitem(last=False)
+        return True
+
+
+def clear_seen_updates() -> None:
+    """Clear the in-memory update deduplication cache (primarily for tests)."""
+    with _SEEN_UPDATE_IDS_LOCK:
+        _SEEN_UPDATE_IDS.clear()
 
 
 @dataclass(frozen=True)
@@ -78,7 +108,7 @@ class TelegramEvent:
     """Normalized incoming Telegram message or inline button callback."""
 
     chat_id: str
-    event_type: str  # "text" | "image" | "document" | "callback" | "id" | "unsupported"
+    event_type: str  # "text" | "image" | "document" | "audio" | "callback" | "id" | "unsupported"
     text: str = ""
     file_id: str = ""
     mime_type: str = ""
@@ -91,6 +121,7 @@ class TelegramEvent:
     reply_to_mime_type: str = ""
     reply_to_file_name: str = ""
     reply_to_caption: str = ""
+    update_id: int | None = None
 
 
 def _api_url(bot_token: str, method: str) -> str:
@@ -151,7 +182,7 @@ def build_telegram_inline_keyboard(web_app_url: str) -> dict[str, Any]:
 
 
 def _extract_media_from_message(msg: dict[str, Any]) -> tuple[str, str, str, str, int]:
-    """Return (event_type, file_id, mime_type, file_name, file_size) for photo or supported document."""
+    """Return (event_type, file_id, mime_type, file_name, file_size) for photo, audio, or document."""
     photos = msg.get("photo")
     if isinstance(photos, list) and photos:
         best_photo = photos[-1]
@@ -161,6 +192,29 @@ def _extract_media_from_message(msg: dict[str, Any]) -> tuple[str, str, str, str
             "image/jpeg",
             "",
             int(best_photo.get("file_size") or 0),
+        )
+
+    voice = msg.get("voice")
+    if isinstance(voice, dict) and voice.get("file_id"):
+        mime_type = str(voice.get("mime_type", "")).split(";", 1)[0].strip().lower() or "audio/ogg"
+        return (
+            "audio",
+            str(voice.get("file_id", "")),
+            mime_type,
+            "",
+            int(voice.get("file_size") or 0),
+        )
+
+    audio = msg.get("audio")
+    if isinstance(audio, dict) and audio.get("file_id"):
+        file_name = str(audio.get("file_name", "")).strip()
+        mime_type = str(audio.get("mime_type", "")).split(";", 1)[0].strip().lower() or "audio/mpeg"
+        return (
+            "audio",
+            str(audio.get("file_id", "")),
+            mime_type,
+            file_name,
+            int(audio.get("file_size") or 0),
         )
 
     doc = msg.get("document")
@@ -180,6 +234,15 @@ def _extract_media_from_message(msg: dict[str, Any]) -> tuple[str, str, str, str
                 else:
                     mime_type = "image/jpeg"
             return ("image", file_id, mime_type, file_name, file_size)
+
+        if (
+            mime_type.startswith("audio/")
+            or mime_type == "application/ogg"
+            or lower_name.endswith(_AUDIO_EXTENSIONS)
+        ):
+            if not mime_type or mime_type == "application/octet-stream":
+                mime_type = "audio/ogg"
+            return ("audio", file_id, mime_type, file_name, file_size)
 
         if (
             mime_type == "application/pdf"
@@ -204,6 +267,9 @@ def _derive_topic_from_reply(reply_text: str) -> str:
 
 def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
     """Extract normalized message or callback_query from a Telegram webhook update."""
+    raw_update_id = payload.get("update_id")
+    update_id = raw_update_id if isinstance(raw_update_id, int) else None
+
     callback = payload.get("callback_query")
     if isinstance(callback, dict):
         chat_id = str(((callback.get("message") or {}).get("chat") or {}).get("id", "")).strip()
@@ -216,6 +282,7 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
             event_type="callback",
             text=data,
             callback_id=callback_id,
+            update_id=update_id,
         )
 
     msg = payload.get("message") or payload.get("edited_message")
@@ -254,7 +321,7 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
     text = str(msg.get("text", "")).strip()
     if text:
         if text.lower().split("@", 1)[0] == "/id":
-            return TelegramEvent(chat_id=chat_id, event_type="id", text=text)
+            return TelegramEvent(chat_id=chat_id, event_type="id", text=text, update_id=update_id)
         return TelegramEvent(
             chat_id=chat_id,
             event_type="text",
@@ -264,6 +331,7 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
             reply_to_mime_type=reply_to_mime_type,
             reply_to_file_name=reply_to_file_name,
             reply_to_caption=reply_to_caption,
+            update_id=update_id,
         )
 
     media_kind, file_id, mime_type, file_name, file_size = _extract_media_from_message(msg)
@@ -281,9 +349,10 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
             reply_to_mime_type=reply_to_mime_type,
             reply_to_file_name=reply_to_file_name,
             reply_to_caption=reply_to_caption,
+            update_id=update_id,
         )
 
-    return TelegramEvent(chat_id=chat_id, event_type="unsupported")
+    return TelegramEvent(chat_id=chat_id, event_type="unsupported", update_id=update_id)
 
 
 def send_telegram_message(
@@ -380,6 +449,47 @@ def send_chat_action(bot_token: str, chat_id: str, action: str = "typing") -> No
             _api_url(bot_token, "sendChatAction"),
             json={"chat_id": chat_id, "action": action},
             timeout=5,
+        )
+    except Exception:
+        pass
+
+
+def _send_or_update_progress(
+    bot_token: str,
+    chat_id: str,
+    message_id: int | None,
+    text: str,
+) -> int | None:
+    """Send or edit a single concise progress status message without spamming chat."""
+    try:
+        if message_id is None:
+            resp = requests.post(
+                _api_url(bot_token, "sendMessage"),
+                json={"chat_id": chat_id, "text": text, "disable_notification": True},
+                timeout=3,
+            )
+            if resp.ok:
+                return (resp.json().get("result") or {}).get("message_id")
+        else:
+            requests.post(
+                _api_url(bot_token, "editMessageText"),
+                json={"chat_id": chat_id, "message_id": message_id, "text": text},
+                timeout=3,
+            )
+    except Exception:
+        pass
+    return message_id
+
+
+def _delete_message_quietly(bot_token: str, chat_id: str, message_id: int | None) -> None:
+    """Best-effort cleanup of temporary progress message once PDF is delivered."""
+    if message_id is None:
+        return
+    try:
+        requests.post(
+            _api_url(bot_token, "deleteMessage"),
+            json={"chat_id": chat_id, "message_id": message_id},
+            timeout=2,
         )
     except Exception:
         pass
@@ -491,19 +601,37 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                 )
             elif pdf_topic:
                 send_chat_action(token, event.chat_id, "upload_document")
+                progress_state: dict[str, int | None] = {"msg_id": None}
+
+                def _on_pdf_progress(status_msg: str) -> None:
+                    progress_state["msg_id"] = _send_or_update_progress(
+                        token, event.chat_id, progress_state["msg_id"], status_msg
+                    )
+
                 try:
                     pdf_bytes, filename = (
-                        generate_study_pdf(pdf_topic, settings, source_context=pdf_source_context)
+                        generate_study_pdf(
+                            pdf_topic,
+                            settings,
+                            source_context=pdf_source_context,
+                            progress_callback=_on_pdf_progress,
+                        )
                         if pdf_source_context
-                        else generate_study_pdf(pdf_topic, settings)
+                        else generate_study_pdf(
+                            pdf_topic,
+                            settings,
+                            progress_callback=_on_pdf_progress,
+                        )
                     )
                 except Exception as pdf_exc:
+                    _delete_message_quietly(token, event.chat_id, progress_state["msg_id"])
                     logger.exception("PDF generation failed for topic '%s': %s", pdf_topic, pdf_exc)
                     reply = (
                         f"Sorry, I could not generate a valid PDF for *{pdf_topic}* right now. "
                         "Please try again or specify a shorter chapter/topic."
                     )
                 else:
+                    _delete_message_quietly(token, event.chat_id, progress_state["msg_id"])
                     if not pdf_bytes or not pdf_bytes.startswith(b"%PDF-"):
                         logger.error("Refusing to deliver invalid PDF bytes for topic '%s'.", pdf_topic)
                         reply = (
@@ -562,15 +690,30 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                         reply = route_user_text(event.text, settings)
                     if cmd in {"hi", "hello", "hey", "start", "menu", "help", "?"}:
                         reply_markup = build_telegram_inline_keyboard(settings.web_app_url)
-        elif event.event_type in {"image", "document"} and event.file_id:
+        elif event.event_type in {"image", "document", "audio"} and event.file_id:
             if event.file_size > TELEGRAM_MAX_DOWNLOAD_BYTES:
-                reply = (
-                    "That file exceeds Telegram's 20 MB bot download limit. "
-                    "Please send a smaller PDF/image or a clear photo of the page."
-                )
+                if event.event_type == "audio":
+                    reply = (
+                        "That audio file exceeds Telegram's 20 MB bot download limit. "
+                        "Please send a shorter voice message or smaller audio file."
+                    )
+                else:
+                    reply = (
+                        "That file exceeds Telegram's 20 MB bot download limit. "
+                        "Please send a smaller PDF/image or a clear photo of the page."
+                    )
             else:
                 file_bytes = download_telegram_file(token, event.file_id)
-                if (
+                if event.event_type == "audio":
+                    reply = inspect_audio_message(
+                        file_bytes,
+                        event.mime_type or "audio/ogg",
+                        event.caption,
+                        settings,
+                        filename=event.file_name,
+                        reply_context=event.reply_to_text,
+                    )
+                elif (
                     event.event_type == "image"
                     and not event.file_name
                     and not event.reply_to_text
@@ -588,7 +731,8 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                     )
         else:
             reply = (
-                "Right now I support text questions, homework photos, image files, PDFs, and text files.\n\n"
+                "Right now I support text questions, voice/audio messages (in any language), "
+                "homework photos, image files, PDFs, and text files.\n\n"
                 + build_menu_text(settings.web_app_url)
             )
             reply_markup = build_telegram_inline_keyboard(settings.web_app_url)
@@ -679,9 +823,14 @@ def fetch_and_handle_updates(
         update_id = update.get("update_id")
         if isinstance(update_id, int):
             next_offset = update_id + 1
-        event = extract_telegram_event(update)
-        if event is not None:
-            handle_telegram_event(event, bot_token=bot_token)
+            if not claim_telegram_update(update_id):
+                continue
+        try:
+            event = extract_telegram_event(update)
+            if event is not None:
+                handle_telegram_event(event, bot_token=bot_token)
+        except Exception:
+            logger.exception("Failed processing Telegram update_id=%s", update_id)
     return next_offset
 
 

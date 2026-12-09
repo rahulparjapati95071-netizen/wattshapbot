@@ -97,6 +97,23 @@ def _validate_with_pymupdf(
                 fonts_seen.add(str(f[3]))
 
             if strict_margins and idx >= 2:
+                # Check embedded raster image bounding boxes never overlap header/footer or page edges
+                for img_info in page.get_image_info(xrefs=True) or []:
+                    ix0, iy0, ix1, iy1 = img_info.get("bbox", (0, 0, 0, 0))
+                    if ix1 > ix0 and iy1 > iy0:
+                        ix0_mm = ix0 * PT_TO_MM
+                        iy0_mm = iy0 * PT_TO_MM
+                        ix1_mm = ix1 * PT_TO_MM
+                        iy1_mm = iy1 * PT_TO_MM
+                        if iy0_mm < 15.0 or iy1_mm > 282.0:
+                            errors.append(
+                                f"Page {idx} embedded image overlaps header/footer ({iy0_mm:.1f}..{iy1_mm:.1f} mm)."
+                            )
+                        if ix0_mm < 12.0 or ix1_mm > 198.0:
+                            errors.append(
+                                f"Page {idx} embedded image clipped horizontally ({ix0_mm:.1f}..{ix1_mm:.1f} mm)."
+                            )
+
                 # Check text span bounding boxes inside main body area (20mm..277mm vertical)
                 blocks = (page.get_text("dict") or {}).get("blocks") or []
                 for blk in blocks:
