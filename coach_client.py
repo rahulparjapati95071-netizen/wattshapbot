@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+import io
+import json
 import logging
 import os
 from pathlib import Path
@@ -532,7 +534,18 @@ def extract_pdf_topic(user_text: str) -> str | None:
     if lowered == "pdf":
         return ""
     if lowered.startswith("pdf "):
-        return normalized[4:].strip()
+        rest = normalized[4:].strip()
+        rest = re.sub(r"^(?:of|on|for|about)\s+", "", rest, flags=re.IGNORECASE).strip()
+        return rest
+
+    turn_match = re.match(
+        r"^(?:please\s+)?(?:convert|turn|save|export)\s+(?:this(?:\s+(?:file|text|note|notes|document|audio|message))?|it)\s+"
+        r"(?:to|into|as)\s+(?:an?\s+)?pdf(?:\s+(?:of|on|for|about))?\s*(.*)$",
+        raw,
+        re.IGNORECASE,
+    )
+    if turn_match:
+        return (turn_match.group(1) or "").strip(" .:-")
 
     match = re.match(
         r"^(?:please\s+)?(?:make|create|generate|prepare|give|build|export)\s+(?:an?\s+)?"
@@ -771,6 +784,255 @@ def _build_audio_prompt(caption: str, reply_context: str = "", filename: str = "
     )
 
 
+@dataclass(frozen=True)
+class AudioActionResult:
+    """Normalized intent and/or direct response extracted from a voice/audio message."""
+
+    action: str = "reply"  # "reply" | "pdf" | "image" | "search"
+    target: str = ""
+    transcript: str = ""
+    reply_text: str = ""
+    uses_attached_context: bool = False
+
+
+def extract_text_from_document_bytes(
+    file_bytes: bytes,
+    mime_type: str,
+    filename: str = "",
+) -> str:
+    """Extract clean plain text from an uploaded .txt/.md/.csv or PDF document."""
+    if not file_bytes:
+        return ""
+    normalized = (mime_type or "").split(";", 1)[0].strip().lower()
+    lower_name = (filename or "").strip().lower()
+
+    if normalized.startswith("text/") or lower_name.endswith((".txt", ".md", ".csv")):
+        return file_bytes.decode("utf-8", errors="replace").strip()
+
+    if normalized == "application/pdf" or lower_name.endswith(".pdf"):
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(io.BytesIO(file_bytes))
+            pages = [page.extract_text() or "" for page in reader.pages[:20]]
+            return "\n\n".join(p.strip() for p in pages if p.strip()).strip()
+        except Exception:
+            logger.warning("Could not extract text from PDF %s", filename, exc_info=True)
+            return ""
+    return ""
+
+
+def _build_audio_intent_prompt(
+    caption: str,
+    reply_context: str = "",
+    filename: str = "",
+) -> str:
+    """Build a structured multimodal prompt that routes audio commands (PDF/image/search) or replies in any language."""
+    trimmed_ctx = (reply_context or "").strip()[:4000]
+    ctx_block = (
+        f'\nAttached / replied-to context (use this when the speaker says "this", "this file", "this note", or "above"):\n'
+        f'"""\n{trimmed_ctx}\n"""\n'
+        if trimmed_ctx
+        else ""
+    )
+    trimmed_caption = (caption or "").strip()
+    caption_block = (
+        f"Student text caption / instruction: {trimmed_caption}\n"
+        if trimmed_caption
+        else ""
+    )
+    source_label = f"audio file ({filename})" if filename else "voice/audio message"
+
+    return (
+        f"You are CBSE Class 10 AI Study Coach and a universal multilingual assistant.\n"
+        f"Listen carefully to the attached {source_label} (spoken in ANY language or dialect in the world, "
+        f"including regional languages or mixed/code-switched speech).\n\n"
+        "Classify the speaker's intent (combining any text caption) and return ONLY valid JSON matching:\n"
+        "{\n"
+        '  "action": "reply | pdf | image | search",\n'
+        '  "target": "Clean topic/prompt/query when action is pdf, image, or search; empty string if action is reply or if user said \'this\' without naming a topic",\n'
+        '  "transcript": "Brief 1-line summary or transcription of what the speaker asked",\n'
+        '  "uses_attached_context": true_or_false,\n'
+        '  "reply_text": "When action is reply, write the complete helpful response in the EXACT SAME language spoken in the audio (unless the speaker/caption requested another language), starting with `*Heard:* ...` in that language. Leave empty string when action is pdf, image, or search."\n'
+        "}\n\n"
+        "Action Rules:\n"
+        '- Choose "pdf" if the speaker (in any language) or caption asks to make/create/generate/export a PDF '
+        '(e.g. "make a PDF of Class 10 chapter Life Processes", "Life Processes ka PDF banao", "turn this text file into a PDF"). '
+        'Put the full clean topic in "target" (e.g. "CBSE Class 10 Science - Life Processes"), or "" if they only said "make a PDF of this".\n'
+        '- Choose "image" if the speaker or caption asks to draw/create/generate a diagram, picture, or illustration. '
+        'Put a clear English visual prompt in "target".\n'
+        '- Choose "search" if the speaker or caption explicitly asks to search Google/web or asks for latest 2026-27 CBSE news/datesheet/sample paper updates. '
+        'Put the search query in "target".\n'
+        '- Choose "reply" for all questions, doubts, explanations, summaries, translations, quizzes, PYQs, or greetings.\n'
+        '- Set "uses_attached_context": true if the speaker refers to an attached/earlier text file, document, photo, or previous message (e.g. "this", "this file", "these notes", "above").\n'
+        '- In "reply_text", never use raw LaTeX ($ or $$ or \\\\frac), ### headings, --- rules, or **double asterisks**; '
+        'use *single asterisks* for bold, • for bullets, and Unicode symbols (², ³, √, ×, ÷, ±, °, θ, π, →, CO₂, H₂O).\n'
+        '- If the audio is silent or unintelligible, choose "reply" and politely ask for a clearer recording in "reply_text".\n'
+        f"{ctx_block}"
+        f"{caption_block}"
+    )
+
+
+def _parse_audio_intent_response(
+    raw_answer: str,
+    caption: str,
+    profile: Any,
+) -> AudioActionResult:
+    """Parse Gemini's JSON intent response with graceful plain-text fallback."""
+    cleaned = (raw_answer or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.DOTALL | re.IGNORECASE).strip()
+
+    parsed: dict[str, Any] | None = None
+    try:
+        obj = json.loads(cleaned)
+        if isinstance(obj, dict):
+            parsed = obj
+    except Exception:
+        m = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+        if m:
+            try:
+                obj = json.loads(m.group(0))
+                if isinstance(obj, dict):
+                    parsed = obj
+            except Exception:
+                parsed = None
+
+    cap_pdf = extract_pdf_topic(caption)
+    cap_img = extract_image_prompt(caption)
+
+    if parsed is not None:
+        action = str(parsed.get("action") or "reply").strip().lower()
+        if action not in {"reply", "pdf", "image", "search"}:
+            action = "reply"
+        target = str(parsed.get("target") or "").strip()
+        transcript = str(parsed.get("transcript") or "").strip()
+        uses_ctx = bool(parsed.get("uses_attached_context"))
+        reply_raw = str(parsed.get("reply_text") or "").strip()
+
+        if cap_pdf is not None and action == "reply":
+            action = "pdf"
+            if not target and cap_pdf:
+                target = cap_pdf
+        elif cap_img and action == "reply":
+            action = "image"
+            if not target:
+                target = cap_img
+
+        cleaned_reply = (
+            validate_and_clean_answer(reply_raw, profile, question=caption or transcript or "Audio question").cleaned_text
+            if action == "reply" and reply_raw
+            else ""
+        )
+        return AudioActionResult(
+            action=action,
+            target=target,
+            transcript=transcript,
+            reply_text=cleaned_reply,
+            uses_attached_context=uses_ctx,
+        )
+
+    # Fallback if model/mock returned plain text instead of JSON
+    if cap_pdf is not None:
+        return AudioActionResult(action="pdf", target=cap_pdf, uses_attached_context=(cap_pdf == ""))
+    if cap_img is not None:
+        return AudioActionResult(action="image", target=cap_img)
+
+    cleaned_reply = validate_and_clean_answer(
+        raw_answer,
+        profile,
+        question=caption or "Audio question",
+    ).cleaned_text
+    return AudioActionResult(action="reply", reply_text=cleaned_reply)
+
+
+def _build_gemini_audio_part(
+    audio_bytes: bytes,
+    normalized_mime: str,
+    api_key: str,
+) -> dict[str, Any]:
+    if len(audio_bytes) <= GEMINI_INLINE_MAX_BYTES:
+        return {
+            "inline_data": {
+                "mime_type": normalized_mime,
+                "data": base64.b64encode(audio_bytes).decode("ascii"),
+            }
+        }
+    file_uri = _upload_gemini_media_file(audio_bytes, normalized_mime, api_key)
+    return {
+        "file_data": {
+            "mime_type": normalized_mime,
+            "file_uri": file_uri,
+        }
+    }
+
+
+def understand_audio_with_intent(
+    audio_bytes: bytes,
+    mime_type: str,
+    caption: str,
+    settings: CoachSettings,
+    filename: str = "",
+    reply_context: str = "",
+) -> AudioActionResult:
+    """Listen to a voice/audio message in any language, detect bot commands (PDF/image/search), or answer directly."""
+    from subject_engine import QuestionClassification
+
+    if not audio_bytes:
+        return AudioActionResult(
+            action="reply",
+            reply_text="The audio file appears to be empty. Please record or send the audio again.",
+        )
+
+    cap_pdf = extract_pdf_topic(caption)
+    cap_img = extract_image_prompt(caption)
+
+    keys = _gemini_keys(settings)
+    if not keys:
+        if cap_pdf is not None:
+            return AudioActionResult(action="pdf", target=cap_pdf, uses_attached_context=(cap_pdf == ""))
+        if cap_img:
+            return AudioActionResult(action="image", target=cap_img)
+        return AudioActionResult(
+            action="reply",
+            reply_text=(
+                "Audio received! To enable voice & audio understanding in any language, set `GEMINI_API_KEY` "
+                f"on the server, or ask your question as text here or on {settings.web_app_url}/ai-coach"
+            ),
+        )
+
+    normalized_mime = _normalize_audio_mime_type(mime_type, filename)
+    prompt = _build_audio_intent_prompt(caption, reply_context=reply_context, filename=filename)
+    profile = QuestionClassification(
+        subject="Auto-Detect from Attached File",
+        language="Auto",
+        confidence="medium",
+    )
+
+    last_exc: Exception | None = None
+    for api_key in keys:
+        try:
+            media_part = _build_gemini_audio_part(audio_bytes, normalized_mime, api_key)
+            raw = _call_gemini(
+                [{"text": prompt}, media_part],
+                api_key,
+                json_mode=True,
+                timeout_seconds=AUDIO_TIMEOUT_SECONDS,
+            )
+            if raw:
+                return _parse_audio_intent_response(raw, caption=caption, profile=profile)
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("Gemini audio intent call failed; trying next key.", exc_info=True)
+
+    if last_exc:
+        raise last_exc
+    return AudioActionResult(
+        action="reply",
+        reply_text="I could not understand the audio clearly. Please send a clearer voice message or type your question.",
+    )
+
+
 def inspect_audio_message(
     audio_bytes: bytes,
     mime_type: str,
@@ -803,22 +1065,7 @@ def inspect_audio_message(
     last_exc: Exception | None = None
     for api_key in keys:
         try:
-            if len(audio_bytes) <= GEMINI_INLINE_MAX_BYTES:
-                media_part: dict[str, Any] = {
-                    "inline_data": {
-                        "mime_type": normalized_mime,
-                        "data": base64.b64encode(audio_bytes).decode("ascii"),
-                    }
-                }
-            else:
-                file_uri = _upload_gemini_media_file(audio_bytes, normalized_mime, api_key)
-                media_part = {
-                    "file_data": {
-                        "mime_type": normalized_mime,
-                        "file_uri": file_uri,
-                    }
-                }
-
+            media_part = _build_gemini_audio_part(audio_bytes, normalized_mime, api_key)
             answer = _call_gemini(
                 [{"text": prompt}, media_part],
                 api_key,

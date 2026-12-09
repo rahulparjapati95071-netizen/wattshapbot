@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app import app
 from coach_client import (
+    AudioActionResult,
     CoachSettings,
     ask_study_coach_api,
     extract_image_prompt,
@@ -23,6 +24,7 @@ from coach_client import (
     load_dotenv_if_present,
     needs_live_web_search,
     route_user_text,
+    understand_audio_with_intent,
 )
 from coach_formatter import (
     IST,
@@ -949,7 +951,14 @@ def test_telegram_audio_voice_multilingual_and_deduplication(monkeypatch):
     with (
         patch("telegram_bot.send_chat_action"),
         patch("telegram_bot.download_telegram_file", return_value=b"OggS_bytes") as mock_dl,
-        patch("telegram_bot.inspect_audio_message", return_value="*Heard:* Explain Ohm's Law\n\nV = IR") as mock_audio,
+        patch(
+            "telegram_bot.understand_audio_with_intent",
+            return_value=AudioActionResult(
+                action="reply",
+                transcript="Explain Ohm's Law",
+                reply_text="*Heard:* Explain Ohm's Law\n\nV = IR",
+            ),
+        ) as mock_audio,
         patch("telegram_bot.send_telegram_message") as mock_send,
     ):
         handle_telegram_event(voice_evt, bot_token="bot_tok")
@@ -991,3 +1000,228 @@ def test_telegram_audio_voice_multilingual_and_deduplication(monkeypatch):
         next_offset = fetch_and_handle_updates("bot_tok", offset=9020, timeout=5)
         assert next_offset == 9022
         assert mock_poll_handle.call_count == 2
+
+
+def test_audio_and_text_file_pdf_image_search_integration(monkeypatch):
+    clear_seen_updates()
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "bot_tok")
+    monkeypatch.setenv("GEMINI_API_KEY", "gem_tok")
+
+    settings = CoachSettings(
+        api_base="https://example.com/api",
+        web_app_url="https://cbse-ai-study-coach-cbqj.vercel.app",
+        gemini_api_key="gem_tok",
+    )
+
+    # 1. understand_audio_with_intent parses JSON intent for "make a PDF of Class 10 chapter Life Processes"
+    pdf_intent_json = json.dumps(
+        {
+            "action": "pdf",
+            "target": "Class 10 Chapter Life Processes",
+            "transcript": "Make a PDF of Class 10 chapter Life Processes",
+            "uses_attached_context": False,
+            "reply_text": "",
+        }
+    )
+    with patch("coach_client._call_gemini", return_value=pdf_intent_json):
+        res = understand_audio_with_intent(b"OggS_voice", "audio/ogg", "", settings)
+        assert res.action == "pdf"
+        assert res.target == "Class 10 Chapter Life Processes"
+
+    # 2. Voice/audio message requesting a PDF triggers full PDF creation & delivery
+    audio_pdf_evt = extract_telegram_event(
+        {
+            "update_id": 9101,
+            "message": {
+                "chat": {"id": 88},
+                "voice": {"file_id": "voice_pdf_1", "mime_type": "audio/ogg", "file_size": 2048},
+            },
+        }
+    )
+    assert audio_pdf_evt is not None
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=b"OggS_voice"),
+        patch("coach_client._call_gemini", return_value=pdf_intent_json),
+        patch("telegram_bot.generate_study_pdf", return_value=(b"%PDF-1.4", "life_processes.pdf")) as mock_pdf,
+        patch("telegram_bot.send_telegram_document") as mock_doc,
+    ):
+        handle_telegram_event(audio_pdf_evt, bot_token="bot_tok")
+        assert mock_pdf.call_args.args[0] == "Class 10 Chapter Life Processes"
+        mock_doc.assert_called_once()
+
+    # 3. Uploading a .txt file with caption "make a pdf of Class 10 chapter Life Processes" uses its text as source_context
+    txt_content = b"Life Processes Notes\nNutrition, Respiration, Transportation, Excretion in humans and plants."
+    txt_caption_evt = extract_telegram_event(
+        {
+            "update_id": 9102,
+            "message": {
+                "chat": {"id": 89},
+                "document": {
+                    "file_id": "txt_doc_1",
+                    "file_name": "life_processes.txt",
+                    "mime_type": "text/plain",
+                    "file_size": len(txt_content),
+                },
+                "caption": "make a pdf of Class 10 chapter Life Processes",
+            },
+        }
+    )
+    assert txt_caption_evt is not None
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=txt_content),
+        patch("telegram_bot.generate_study_pdf", return_value=(b"%PDF-1.4", "life_processes.pdf")) as mock_pdf,
+        patch("telegram_bot.send_telegram_document") as mock_doc,
+    ):
+        handle_telegram_event(txt_caption_evt, bot_token="bot_tok")
+        assert mock_pdf.call_args.args[0] == "Class 10 chapter Life Processes"
+        assert "Nutrition, Respiration" in mock_pdf.call_args.kwargs["source_context"]
+        mock_doc.assert_called_once()
+
+    # 4. Sharing a .txt file first, then sending an audio message "make a pdf of this" (without swipe-reply)
+    txt_only_evt = extract_telegram_event(
+        {
+            "update_id": 9103,
+            "message": {
+                "chat": {"id": 90},
+                "document": {
+                    "file_id": "txt_doc_2",
+                    "file_name": "chapter6_life_processes.txt",
+                    "mime_type": "text/plain",
+                    "file_size": len(txt_content),
+                },
+            },
+        }
+    )
+    assert txt_only_evt is not None
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=txt_content),
+        patch("telegram_bot.inspect_homework_file", return_value="*Summary*\nFour life processes."),
+        patch("telegram_bot.send_telegram_message"),
+    ):
+        handle_telegram_event(txt_only_evt, bot_token="bot_tok")
+
+    followup_audio_evt = extract_telegram_event(
+        {
+            "update_id": 9104,
+            "message": {
+                "chat": {"id": 90},
+                "voice": {"file_id": "voice_pdf_2", "mime_type": "audio/ogg", "file_size": 1024},
+            },
+        }
+    )
+    assert followup_audio_evt is not None
+    vague_audio_pdf_json = json.dumps(
+        {
+            "action": "pdf",
+            "target": "",
+            "transcript": "Make a PDF of this text file",
+            "uses_attached_context": True,
+            "reply_text": "",
+        }
+    )
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=b"OggS_voice_2"),
+        patch("coach_client._call_gemini", return_value=vague_audio_pdf_json),
+        patch("telegram_bot.generate_study_pdf", return_value=(b"%PDF-1.4", "life_processes.pdf")) as mock_pdf,
+        patch("telegram_bot.send_telegram_document") as mock_doc,
+    ):
+        handle_telegram_event(followup_audio_evt, bot_token="bot_tok")
+        assert mock_pdf.call_args.args[0] == "Life Processes Notes"
+        assert "Nutrition, Respiration" in mock_pdf.call_args.kwargs["source_context"]
+        mock_doc.assert_called_once()
+
+    # 5. Replying "make a pdf of this" (text) directly to an uploaded text file
+    reply_txt_pdf_evt = extract_telegram_event(
+        {
+            "update_id": 9105,
+            "message": {
+                "chat": {"id": 91},
+                "text": "make a pdf of this",
+                "reply_to_message": {
+                    "message_id": 201,
+                    "document": {
+                        "file_id": "replied_txt_1",
+                        "file_name": "life_processes.txt",
+                        "mime_type": "text/plain",
+                        "file_size": len(txt_content),
+                    },
+                },
+            },
+        }
+    )
+    assert reply_txt_pdf_evt is not None
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=txt_content),
+        patch("telegram_bot.generate_study_pdf", return_value=(b"%PDF-1.4", "life_processes.pdf")) as mock_pdf,
+        patch("telegram_bot.send_telegram_document") as mock_doc,
+    ):
+        handle_telegram_event(reply_txt_pdf_evt, bot_token="bot_tok")
+        assert mock_pdf.call_args.args[0] == "Life Processes Notes"
+        assert "Nutrition, Respiration" in mock_pdf.call_args.kwargs["source_context"]
+        mock_doc.assert_called_once()
+
+    # 6. Voice message asking for diagram image or web search routes properly
+    audio_img_evt = extract_telegram_event(
+        {
+            "update_id": 9106,
+            "message": {
+                "chat": {"id": 92},
+                "voice": {"file_id": "voice_img_1", "mime_type": "audio/ogg", "file_size": 1000},
+            },
+        }
+    )
+    assert audio_img_evt is not None
+    img_intent_json = json.dumps(
+        {
+            "action": "image",
+            "target": "Human heart labeled diagram",
+            "transcript": "Draw human heart diagram",
+            "uses_attached_context": False,
+            "reply_text": "",
+        }
+    )
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=b"OggS_img"),
+        patch("coach_client._call_gemini", return_value=img_intent_json),
+        patch("telegram_bot.generate_study_image", return_value=(b"img", "image/jpeg", "Pollinations AI")) as mock_img,
+        patch("telegram_bot.send_telegram_photo") as mock_photo,
+    ):
+        handle_telegram_event(audio_img_evt, bot_token="bot_tok")
+        mock_img.assert_called_once()
+        mock_photo.assert_called_once()
+
+    audio_search_evt = extract_telegram_event(
+        {
+            "update_id": 9107,
+            "message": {
+                "chat": {"id": 93},
+                "voice": {"file_id": "voice_search_1", "mime_type": "audio/ogg", "file_size": 1000},
+            },
+        }
+    )
+    assert audio_search_evt is not None
+    search_intent_json = json.dumps(
+        {
+            "action": "search",
+            "target": "CBSE Class 10 2026-27 latest exam pattern",
+            "transcript": "Search latest CBSE 2026-27 exam pattern",
+            "uses_attached_context": False,
+            "reply_text": "",
+        }
+    )
+    with (
+        patch("telegram_bot.send_chat_action"),
+        patch("telegram_bot.download_telegram_file", return_value=b"OggS_search"),
+        patch("coach_client._call_gemini", return_value=search_intent_json),
+        patch("telegram_bot.ask_study_coach_api", return_value="*CBSE 2026-27 Pattern*\nUpdated.") as mock_ask,
+        patch("telegram_bot.send_telegram_message") as mock_send,
+    ):
+        handle_telegram_event(audio_search_evt, bot_token="bot_tok")
+        assert mock_ask.call_args.kwargs["use_search"] is True
+        assert "Updated." in mock_send.call_args.args[2]

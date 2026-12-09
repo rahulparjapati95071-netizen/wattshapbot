@@ -16,16 +16,18 @@ import requests
 
 from coach_client import (
     CoachSettings,
+    ask_study_coach_api,
     build_menu_text,
     extract_image_prompt,
     extract_pdf_topic,
+    extract_text_from_document_bytes,
     generate_study_image,
     generate_study_pdf,
-    inspect_audio_message,
     inspect_homework_file,
     inspect_homework_image,
     load_dotenv_if_present,
     route_user_text,
+    understand_audio_with_intent,
 )
 from coach_formatter import split_whatsapp_message
 
@@ -46,6 +48,10 @@ _AUDIO_EXTENSIONS = (
 _MAX_SEEN_UPDATE_IDS = 2048
 _SEEN_UPDATE_IDS_LOCK = threading.Lock()
 _SEEN_UPDATE_IDS: OrderedDict[int, None] = OrderedDict()
+_MAX_RECENT_CHAT_CONTEXTS = 500
+_RECENT_CHAT_CONTEXT_TTL_SECONDS = 1800
+_RECENT_CHAT_CONTEXT_LOCK = threading.Lock()
+_RECENT_CHAT_CONTEXTS: OrderedDict[str, tuple[float, str, str]] = OrderedDict()
 _VAGUE_REPLY_TARGETS = {
     "this",
     "it",
@@ -57,6 +63,20 @@ _VAGUE_REPLY_TARGETS = {
     "this note",
     "this notes",
     "this topic",
+    "this file",
+    "this text",
+    "this text file",
+    "this document",
+    "this audio",
+    "this voice",
+    "this photo",
+    "this image",
+    "that file",
+    "the file",
+    "uploaded file",
+    "above message",
+    "my file",
+    "my notes",
 }
 
 BOT_COMMANDS = [
@@ -98,9 +118,38 @@ def claim_telegram_update(update_id: int | None) -> bool:
 
 
 def clear_seen_updates() -> None:
-    """Clear the in-memory update deduplication cache (primarily for tests)."""
+    """Clear the in-memory update deduplication and recent-context caches (primarily for tests)."""
     with _SEEN_UPDATE_IDS_LOCK:
         _SEEN_UPDATE_IDS.clear()
+    with _RECENT_CHAT_CONTEXT_LOCK:
+        _RECENT_CHAT_CONTEXTS.clear()
+
+
+def remember_chat_context(chat_id: str, label: str, text: str) -> None:
+    """Store recent uploaded file or audio context for follow-up PDF/question commands."""
+    clean_text = (text or "").strip()
+    if not chat_id or not clean_text:
+        return
+    with _RECENT_CHAT_CONTEXT_LOCK:
+        _RECENT_CHAT_CONTEXTS[chat_id] = (time.monotonic(), (label or "").strip(), clean_text[:15000])
+        _RECENT_CHAT_CONTEXTS.move_to_end(chat_id)
+        while len(_RECENT_CHAT_CONTEXTS) > _MAX_RECENT_CHAT_CONTEXTS:
+            _RECENT_CHAT_CONTEXTS.popitem(last=False)
+
+
+def get_recent_chat_context(chat_id: str) -> tuple[str, str]:
+    """Return (label, text) for a chat's recent attachment if still fresh, else ('', '')."""
+    if not chat_id:
+        return ("", "")
+    with _RECENT_CHAT_CONTEXT_LOCK:
+        item = _RECENT_CHAT_CONTEXTS.get(chat_id)
+        if not item:
+            return ("", "")
+        ts, label, text = item
+        if (time.monotonic() - ts) > _RECENT_CHAT_CONTEXT_TTL_SECONDS:
+            _RECENT_CHAT_CONTEXTS.pop(chat_id, None)
+            return ("", "")
+        return (label, text)
 
 
 @dataclass(frozen=True)
@@ -256,13 +305,117 @@ def _extract_media_from_message(msg: dict[str, Any]) -> tuple[str, str, str, str
     return ("", "", "", "", 0)
 
 
-def _derive_topic_from_reply(reply_text: str) -> str:
-    """Build a concise PDF topic title from a replied-to message."""
+def _derive_topic_from_reply(reply_text: str, fallback_filename: str = "") -> str:
+    """Build a concise PDF topic title from replied-to content or filename."""
     for raw_line in (reply_text or "").splitlines():
         cleaned = re.sub(r"^[\s•*\-#]+", "", raw_line).strip(" *_\t")
         if cleaned:
             return cleaned[:60].strip()
+    if fallback_filename:
+        stem = os.path.splitext(os.path.basename(fallback_filename))[0]
+        cleaned_name = re.sub(r"[_\-]+", " ", stem).strip()
+        if cleaned_name:
+            return cleaned_name[:60].strip()
     return "CBSE Class 10 Study Notes"
+
+
+def _has_keyword_overlap(topic: str, context_text: str) -> bool:
+    """Return True if topic shares meaningful words with recent uploaded context."""
+    stop = {"class", "10", "10th", "cbse", "chapter", "ch", "notes", "pdf", "study", "the", "and", "for", "of", "in"}
+    topic_words = {w for w in re.findall(r"[a-zA-Z\u0900-\u097f]{3,}", (topic or "").lower()) if w not in stop}
+    if not topic_words:
+        return False
+    ctx_low = (context_text or "").lower()
+    return any(w in ctx_low for w in topic_words)
+
+
+def _send_pdf_reply(
+    token: str,
+    chat_id: str,
+    pdf_topic: str,
+    settings: CoachSettings,
+    source_context: str = "",
+) -> str | None:
+    """Generate and deliver an A4 PDF; return an error/help message string if not delivered."""
+    if pdf_topic == "":
+        return (
+            "What topic should I turn into a PDF? Send a command like:\n"
+            "`/pdf Photosynthesis`\n"
+            "`/pdf Quadratic Equations formulas and PYQs`"
+        )
+
+    send_chat_action(token, chat_id, "upload_document")
+    progress_state: dict[str, int | None] = {"msg_id": None}
+
+    def _on_pdf_progress(status_msg: str) -> None:
+        progress_state["msg_id"] = _send_or_update_progress(
+            token, chat_id, progress_state["msg_id"], status_msg
+        )
+
+    try:
+        pdf_bytes, filename = (
+            generate_study_pdf(
+                pdf_topic,
+                settings,
+                source_context=source_context,
+                progress_callback=_on_pdf_progress,
+            )
+            if (source_context or "").strip()
+            else generate_study_pdf(
+                pdf_topic,
+                settings,
+                progress_callback=_on_pdf_progress,
+            )
+        )
+    except Exception as pdf_exc:
+        _delete_message_quietly(token, chat_id, progress_state["msg_id"])
+        logger.exception("PDF generation failed for topic '%s': %s", pdf_topic, pdf_exc)
+        return (
+            f"Sorry, I could not generate a valid PDF for *{pdf_topic}* right now. "
+            "Please try again or specify a shorter chapter/topic."
+        )
+
+    _delete_message_quietly(token, chat_id, progress_state["msg_id"])
+    if not pdf_bytes or not pdf_bytes.startswith(b"%PDF-"):
+        logger.error("Refusing to deliver invalid PDF bytes for topic '%s'.", pdf_topic)
+        return (
+            f"Sorry, the PDF for *{pdf_topic}* failed quality validation and was not sent. "
+            "Please try again."
+        )
+
+    send_telegram_document(
+        token,
+        chat_id,
+        pdf_bytes,
+        filename,
+        caption=f"Here is your CBSE Class 10 PDF on *{pdf_topic}*.",
+    )
+    return None
+
+
+def _send_image_reply(
+    token: str,
+    chat_id: str,
+    img_prompt: str,
+    settings: CoachSettings,
+) -> str | None:
+    """Generate and send a study diagram/image; return help string if prompt is empty."""
+    if img_prompt == "":
+        return (
+            "What diagram or image should I create? Send a command like:\n"
+            "`/image Human heart labeled diagram`\n"
+            "`/image Dispersion of light through glass prism`"
+        )
+    send_chat_action(token, chat_id, "upload_photo")
+    img_bytes, mime_type, engine = generate_study_image(img_prompt, settings)
+    send_telegram_photo(
+        token,
+        chat_id,
+        img_bytes,
+        mime_type=mime_type,
+        caption=f"*{img_prompt}* (_Generated via {engine}_)",
+    )
+    return None
 
 
 def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
@@ -587,85 +740,58 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
         elif event.event_type == "text":
             pdf_topic = extract_pdf_topic(event.text)
             pdf_source_context = ""
-            if pdf_topic is not None and event.reply_to_text and (
-                pdf_topic == "" or pdf_topic.lower() in _VAGUE_REPLY_TARGETS
-            ):
-                pdf_topic = _derive_topic_from_reply(event.reply_to_text)
-                pdf_source_context = event.reply_to_text
-
-            if pdf_topic == "":
-                reply = (
-                    "What topic should I turn into a PDF? Send a command like:\n"
-                    "`/pdf Photosynthesis`\n"
-                    "`/pdf Quadratic Equations formulas and PYQs`"
-                )
-            elif pdf_topic:
-                send_chat_action(token, event.chat_id, "upload_document")
-                progress_state: dict[str, int | None] = {"msg_id": None}
-
-                def _on_pdf_progress(status_msg: str) -> None:
-                    progress_state["msg_id"] = _send_or_update_progress(
-                        token, event.chat_id, progress_state["msg_id"], status_msg
+            if pdf_topic is not None:
+                is_vague = pdf_topic == "" or pdf_topic.lower() in _VAGUE_REPLY_TARGETS
+                if event.reply_to_text:
+                    if is_vague:
+                        pdf_topic = _derive_topic_from_reply(event.reply_to_text)
+                        pdf_source_context = event.reply_to_text
+                    elif _has_keyword_overlap(pdf_topic, event.reply_to_text):
+                        pdf_source_context = event.reply_to_text
+                elif event.reply_to_file_id:
+                    replied_bytes = download_telegram_file(token, event.reply_to_file_id)
+                    replied_text = extract_text_from_document_bytes(
+                        replied_bytes,
+                        event.reply_to_mime_type,
+                        event.reply_to_file_name,
                     )
-
-                try:
-                    pdf_bytes, filename = (
-                        generate_study_pdf(
-                            pdf_topic,
+                    if not replied_text and event.reply_to_mime_type.startswith("image/"):
+                        replied_text = inspect_homework_image(
+                            replied_bytes,
+                            event.reply_to_mime_type,
+                            "Extract all text, questions, and formulas accurately.",
                             settings,
-                            source_context=pdf_source_context,
-                            progress_callback=_on_pdf_progress,
                         )
-                        if pdf_source_context
-                        else generate_study_pdf(
-                            pdf_topic,
-                            settings,
-                            progress_callback=_on_pdf_progress,
+                    pdf_source_context = replied_text or event.reply_to_caption
+                    if is_vague:
+                        pdf_topic = _derive_topic_from_reply(
+                            pdf_source_context,
+                            fallback_filename=event.reply_to_file_name,
                         )
-                    )
-                except Exception as pdf_exc:
-                    _delete_message_quietly(token, event.chat_id, progress_state["msg_id"])
-                    logger.exception("PDF generation failed for topic '%s': %s", pdf_topic, pdf_exc)
-                    reply = (
-                        f"Sorry, I could not generate a valid PDF for *{pdf_topic}* right now. "
-                        "Please try again or specify a shorter chapter/topic."
-                    )
                 else:
-                    _delete_message_quietly(token, event.chat_id, progress_state["msg_id"])
-                    if not pdf_bytes or not pdf_bytes.startswith(b"%PDF-"):
-                        logger.error("Refusing to deliver invalid PDF bytes for topic '%s'.", pdf_topic)
-                        reply = (
-                            f"Sorry, the PDF for *{pdf_topic}* failed quality validation and was not sent. "
-                            "Please try again."
-                        )
-                    else:
-                        send_telegram_document(
-                            token,
-                            event.chat_id,
-                            pdf_bytes,
-                            filename,
-                            caption=f"Here is your CBSE Class 10 PDF on *{pdf_topic}*.",
-                        )
-                        return
+                    recent_label, recent_text = get_recent_chat_context(event.chat_id)
+                    if recent_text and (is_vague or _has_keyword_overlap(pdf_topic, f"{recent_label}\n{recent_text}")):
+                        pdf_source_context = recent_text
+                        if is_vague:
+                            pdf_topic = _derive_topic_from_reply(recent_text, fallback_filename=recent_label)
+
+                err_reply = _send_pdf_reply(
+                    token,
+                    event.chat_id,
+                    pdf_topic,
+                    settings,
+                    source_context=pdf_source_context,
+                )
+                if err_reply is None:
+                    return
+                reply = err_reply
             else:
                 img_prompt = extract_image_prompt(event.text)
-                if img_prompt == "":
-                    reply = (
-                        "What diagram or image should I create? Send a command like:\n"
-                        "`/image Human heart labeled diagram`\n"
-                        "`/image Dispersion of light through glass prism`"
-                    )
-                elif img_prompt:
-                    send_chat_action(token, event.chat_id, "upload_photo")
-                    img_bytes, mime_type, engine = generate_study_image(img_prompt, settings)
-                    send_telegram_photo(
-                        token,
-                        event.chat_id,
-                        img_bytes,
-                        mime_type=mime_type,
-                        caption=f"*{img_prompt}* (_Generated via {engine}_)",
-                    )
-                    return
+                if img_prompt is not None:
+                    err_reply = _send_image_reply(token, event.chat_id, img_prompt, settings)
+                    if err_reply is None:
+                        return
+                    reply = err_reply
                 else:
                     cmd = event.text.strip().lower().lstrip("/").split("@", 1)[0].split(" ", 1)[0]
                     skip_reply_media_cmds = {
@@ -705,30 +831,145 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
             else:
                 file_bytes = download_telegram_file(token, event.file_id)
                 if event.event_type == "audio":
-                    reply = inspect_audio_message(
+                    replied_file_text = ""
+                    if not event.reply_to_text and event.reply_to_file_id:
+                        replied_bytes = download_telegram_file(token, event.reply_to_file_id)
+                        replied_file_text = extract_text_from_document_bytes(
+                            replied_bytes,
+                            event.reply_to_mime_type,
+                            event.reply_to_file_name,
+                        ) or event.reply_to_caption
+                    recent_label, recent_text = get_recent_chat_context(event.chat_id)
+                    effective_ctx = event.reply_to_text or replied_file_text or recent_text
+                    audio_res = understand_audio_with_intent(
                         file_bytes,
                         event.mime_type or "audio/ogg",
                         event.caption,
                         settings,
                         filename=event.file_name,
-                        reply_context=event.reply_to_text,
+                        reply_context=effective_ctx,
                     )
-                elif (
-                    event.event_type == "image"
-                    and not event.file_name
-                    and not event.reply_to_text
-                    and (not event.mime_type or event.mime_type == "image/jpeg")
-                ):
-                    reply = inspect_homework_image(file_bytes, "image/jpeg", event.caption, settings)
+                    if audio_res.action == "pdf":
+                        pdf_topic = (audio_res.target or "").strip()
+                        is_vague = (
+                            pdf_topic == ""
+                            or pdf_topic.lower() in _VAGUE_REPLY_TARGETS
+                            or audio_res.uses_attached_context
+                        )
+                        explicit_ctx = event.reply_to_text or replied_file_text
+                        pdf_source_context = ""
+                        if explicit_ctx:
+                            pdf_source_context = explicit_ctx
+                            if not pdf_topic or pdf_topic.lower() in _VAGUE_REPLY_TARGETS:
+                                pdf_topic = _derive_topic_from_reply(
+                                    explicit_ctx,
+                                    fallback_filename=event.reply_to_file_name,
+                                )
+                        elif recent_text and (
+                            is_vague or _has_keyword_overlap(pdf_topic, f"{recent_label}\n{recent_text}")
+                        ):
+                            pdf_source_context = recent_text
+                            if not pdf_topic or pdf_topic.lower() in _VAGUE_REPLY_TARGETS:
+                                pdf_topic = _derive_topic_from_reply(recent_text, fallback_filename=recent_label)
+
+                        err_reply = _send_pdf_reply(
+                            token,
+                            event.chat_id,
+                            pdf_topic,
+                            settings,
+                            source_context=pdf_source_context,
+                        )
+                        if err_reply is None:
+                            return
+                        reply = err_reply
+                    elif audio_res.action == "image":
+                        err_reply = _send_image_reply(token, event.chat_id, audio_res.target, settings)
+                        if err_reply is None:
+                            return
+                        reply = err_reply
+                    elif audio_res.action == "search":
+                        query = (audio_res.target or audio_res.transcript or event.caption).strip()
+                        reply = ask_study_coach_api(
+                            query,
+                            settings,
+                            use_search=True,
+                            reply_context=effective_ctx,
+                        )
+                    else:
+                        reply = audio_res.reply_text or "I could not understand the audio clearly. Please try again."
+                        remember_chat_context(
+                            event.chat_id,
+                            audio_res.transcript or event.file_name or "Voice message",
+                            reply,
+                        )
                 else:
-                    reply = inspect_homework_file(
+                    extracted_doc_text = extract_text_from_document_bytes(
                         file_bytes,
-                        event.mime_type or "image/jpeg",
-                        event.caption,
-                        settings,
-                        filename=event.file_name,
-                        reply_context=event.reply_to_text,
+                        event.mime_type or "",
+                        event.file_name,
                     )
+                    if extracted_doc_text:
+                        remember_chat_context(
+                            event.chat_id,
+                            event.file_name or "Uploaded document",
+                            extracted_doc_text,
+                        )
+
+                    cap_pdf = extract_pdf_topic(event.caption)
+                    cap_img = extract_image_prompt(event.caption) if cap_pdf is None else None
+                    if cap_pdf is not None:
+                        is_vague = cap_pdf == "" or cap_pdf.lower() in _VAGUE_REPLY_TARGETS
+                        source_ctx = extracted_doc_text or event.reply_to_text
+                        if not source_ctx and event.event_type == "image":
+                            source_ctx = inspect_homework_image(
+                                file_bytes,
+                                event.mime_type or "image/jpeg",
+                                "Extract all text, questions, and formulas accurately.",
+                                settings,
+                            )
+                        pdf_topic = (
+                            _derive_topic_from_reply(source_ctx, fallback_filename=event.file_name)
+                            if is_vague
+                            else cap_pdf
+                        )
+                        err_reply = _send_pdf_reply(
+                            token,
+                            event.chat_id,
+                            pdf_topic,
+                            settings,
+                            source_context=source_ctx,
+                        )
+                        if err_reply is None:
+                            return
+                        reply = err_reply
+                    elif cap_img is not None:
+                        err_reply = _send_image_reply(token, event.chat_id, cap_img, settings)
+                        if err_reply is None:
+                            return
+                        reply = err_reply
+                    elif (
+                        event.event_type == "image"
+                        and not event.file_name
+                        and not event.reply_to_text
+                        and (not event.mime_type or event.mime_type == "image/jpeg")
+                    ):
+                        reply = inspect_homework_image(file_bytes, "image/jpeg", event.caption, settings)
+                        remember_chat_context(event.chat_id, "Homework photo", reply)
+                    else:
+                        reply = inspect_homework_file(
+                            file_bytes,
+                            event.mime_type or "image/jpeg",
+                            event.caption,
+                            settings,
+                            filename=event.file_name,
+                            reply_context=event.reply_to_text,
+                        )
+                        if not extracted_doc_text:
+                            remember_chat_context(
+                                event.chat_id,
+                                event.file_name or "Uploaded file",
+                                reply,
+                            )
         else:
             reply = (
                 "Right now I support text questions, voice/audio messages (in any language), "
