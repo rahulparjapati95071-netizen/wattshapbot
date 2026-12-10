@@ -7,3 +7,5 @@ data/image_cache/
 data/storage/
 data/model_registry/
 *.db
+.neon
+node_modules/

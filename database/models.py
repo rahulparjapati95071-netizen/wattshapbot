@@ -32,7 +32,7 @@ def utcnow() -> datetime:
 
 JSONType = JSON().with_variant(JSONB(), "postgresql")
 TSVectorType = Text().with_variant(TSVECTOR(), "postgresql")
-EmbeddingType = JSON().with_variant(Vector(768), "postgresql")
+EmbeddingType = Vector(768).with_variant(JSON(), "sqlite")
 
 
 class Base(DeclarativeBase):

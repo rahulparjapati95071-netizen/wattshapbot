@@ -5,7 +5,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from sqlalchemy import func, select, text
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import cast, func, select, text
 from sqlalchemy.orm import Session
 
 from database.models import EmbeddingMetadata, KnowledgeChunk, KnowledgeDocument, KnowledgeSource
@@ -61,7 +62,8 @@ def query_vector_and_fts(
         stmt = stmt.where(KnowledgeDocument.class_level == class_level)
 
     if dialect == "postgresql":
-        dist_expr = KnowledgeChunk.embedding.cosine_distance(query_embedding)
+        vec_col = cast(KnowledgeChunk.embedding, Vector(EMBEDDING_DIMENSIONS))
+        dist_expr = vec_col.cosine_distance(query_embedding)
         fts_expr = func.ts_rank(
             func.coalesce(KnowledgeChunk.search_tsv, func.to_tsvector("english", KnowledgeChunk.content)),
             func.plainto_tsquery("english", query_text),
