@@ -12,6 +12,8 @@ from coach_client import DEFAULT_API_BASE, DEFAULT_WEB_URL, load_dotenv_if_prese
 def normalize_database_url(raw_url: str) -> str:
     """Normalize postgres:// or postgresql:// URLs to SQLAlchemy psycopg3 driver URL."""
     url = (raw_url or "").strip()
+    if len(url) >= 2 and url[0] == url[-1] and url[0] in {'"', "'"}:
+        url = url[1:-1].strip()
     if not url:
         return ""
     if url.startswith("postgres://"):

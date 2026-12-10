@@ -257,3 +257,12 @@ def test_production_webhook_requires_secret_and_persists_user_history(tmp_path: 
         msgs, total = list_conversation_history(session, user_id=user.id)
         assert total >= 2
     reset_engine()
+
+
+def test_normalize_database_url_strips_matching_quotes():
+    from config import normalize_database_url
+
+    assert normalize_database_url('  "postgresql://u:p@host/db?sslmode=require"  ') == (
+        "postgresql+psycopg://u:p@host/db?sslmode=require"
+    )
+    assert normalize_database_url("'postgres://u:p@host/db'") == "postgresql+psycopg://u:p@host/db"
