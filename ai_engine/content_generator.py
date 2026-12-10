@@ -81,7 +81,21 @@ def generate_structured_chapter(
         )
         if p
     )
-    schema_hint = json.dumps(StructuredStudyChapterSchema.model_json_schema(), indent=None)[:2200]
+    schema_hint = (
+        '{"title": "...", "class_level": "Class 10", "subject": "...", "chapter": "...", '
+        '"language": "English", "learning_objectives": ["..."], "introduction": "...", '
+        '"topic_explanations": [{"block_id": "t1", "heading": "...", "explanation": "...", '
+        '"step_by_step_process": ["..."], "visual_requirement": {"topic": "...", "search_query": "...", '
+        '"image_type": "labelled_diagram|concept_diagram|flowchart|photograph", "required_labels": ["..."], "priority": "high"}}], '
+        '"definitions": [{"term": "...", "definition": "...", "example": "..."}], '
+        '"formulas": [{"name": "...", "latex": "...", "note": "..."}], '
+        '"reactions": [{"name": "...", "equation": "...", "conditions": "...", "explanation": "..."}], '
+        '"tables": [{"caption": "...", "headers": ["..."], "rows": [["..."]]}], '
+        '"image_requirements": [{"topic": "...", "search_query": "...", "image_type": "labelled_diagram", "required_labels": ["..."], "priority": "high"}], '
+        '"common_mistakes": ["..."], "important_exam_points": ["..."], '
+        '"short_answer_questions": [{"marks": "3M", "question": "...", "steps": ["..."], "answer": "...", "is_verified_pyq": false}], '
+        '"revision_summary": ["..."]}'
+    )
     prompt = (
         prompt_spec.template.format(
             topic=topic,
@@ -89,13 +103,15 @@ def generate_structured_chapter(
             language=language,
             context_block=combined_ctx,
         )
-        + f"\nJSON Schema reference: {schema_hint}"
+        + f"\nJSON structure template (use exact field names): {schema_hint}"
     )
 
     try:
         res = active_router.generate(prompt, json_mode=True)
         parsed = _extract_json_object(res.text)
         if parsed is not None:
+            if not parsed.get("title"):
+                parsed["title"] = f"CBSE Class 10 {subj} - {topic}"
             validated = StructuredStudyChapterSchema.model_validate(parsed)
             return validated, prompt_spec.version, res.model_version
     except Exception:

@@ -2,8 +2,27 @@
 
 from __future__ import annotations
 
-from typing import Literal
-from pydantic import BaseModel, Field
+from typing import Any, Literal
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+_IMAGE_TYPE_MAP = {
+    "labelled_diagram": "labelled_diagram",
+    "labeled_diagram": "labelled_diagram",
+    "scientific_diagram": "labelled_diagram",
+    "biology_diagram": "labelled_diagram",
+    "diagram": "labelled_diagram",
+    "concept_diagram": "concept_diagram",
+    "concept_map": "concept_diagram",
+    "mind_map": "concept_diagram",
+    "concept_illustration": "concept_illustration",
+    "illustration": "concept_illustration",
+    "photograph": "photograph",
+    "photo": "photograph",
+    "map": "map",
+    "graph": "graph",
+    "flowchart": "flowchart",
+    "chart": "chart",
+}
 
 
 class VisualRequirementSchema(BaseModel):
@@ -27,6 +46,18 @@ class VisualRequirementSchema(BaseModel):
     required_labels: list[str] = Field(default_factory=list)
     priority: Literal["high", "medium", "low"] = "high"
 
+    @field_validator("image_type", mode="before")
+    @classmethod
+    def _normalize_image_type(cls, value: Any) -> str:
+        raw = str(value or "labelled_diagram").strip().lower().replace("-", "_").replace(" ", "_")
+        return _IMAGE_TYPE_MAP.get(raw, "labelled_diagram")
+
+    @field_validator("priority", mode="before")
+    @classmethod
+    def _normalize_priority(cls, value: Any) -> str:
+        raw = str(value or "high").strip().lower()
+        return raw if raw in {"high", "medium", "low"} else "high"
+
 
 class TopicExplanationSchema(BaseModel):
     block_id: str = Field(default="")
@@ -34,6 +65,20 @@ class TopicExplanationSchema(BaseModel):
     explanation: str
     step_by_step_process: list[str] = Field(default_factory=list)
     visual_requirement: VisualRequirementSchema | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_aliases(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        if not out.get("heading"):
+            out["heading"] = out.get("title") or out.get("topic") or "Key Concept"
+        if not out.get("explanation"):
+            out["explanation"] = (
+                out.get("content") or out.get("summary") or out.get("description") or out.get("text") or ""
+            )
+        return out
 
 
 class DefinitionSchema(BaseModel):
@@ -99,3 +144,15 @@ class StructuredStudyChapterSchema(BaseModel):
     short_answer_questions: list[PracticeQuestionSchema] = Field(default_factory=list)
     long_answer_questions: list[PracticeQuestionSchema] = Field(default_factory=list)
     revision_summary: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _coerce_top_level(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        out = dict(data)
+        if not out.get("title"):
+            subj = out.get("subject") or "CBSE Class 10"
+            chap = out.get("chapter") or out.get("topic") or "Study Notes"
+            out["title"] = f"CBSE Class 10 {subj} - {chap}"
+        return out
