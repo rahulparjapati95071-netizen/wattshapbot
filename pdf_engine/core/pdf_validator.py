@@ -26,6 +26,15 @@ class PDFValidationResult:
     warnings: list[str] = field(default_factory=list)
     details: dict[str, Any] = field(default_factory=dict)
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "page_count": self.page_count,
+            "errors": list(self.errors),
+            "warnings": list(self.warnings),
+            "details": dict(self.details),
+        }
+
 
 def validate_pdf_bytes(pdf_bytes: bytes, *, strict_margins: bool = True) -> PDFValidationResult:
     """Validate PDF structure, A4 size, embedded fonts, blank pages, and margin bounds."""

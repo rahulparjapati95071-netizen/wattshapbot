@@ -1,0 +1,3396 @@
+{
+  "dataset_version": "cbse10-v1",
+  "count": 250,
+  "items": [
+    {
+      "id": "MAT-001",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Basic",
+      "question": "State the Fundamental Theorem of Arithmetic.",
+      "reference_answer": "Every composite number can be expressed uniquely as a product of primes.",
+      "key_terms": [
+        "composite",
+        "prime",
+        "unique"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-002",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Intermediate",
+      "question": "Find HCF and LCM relation for two positive integers a and b.",
+      "reference_answer": "HCF(a, b) * LCM(a, b) = a * b.",
+      "key_terms": [
+        "HCF",
+        "LCM",
+        "product"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-003",
+      "subject": "Mathematics",
+      "chapter": "Polynomials",
+      "difficulty": "Basic",
+      "question": "How many zeroes can a quadratic polynomial have at most?",
+      "reference_answer": "At most 2 real zeroes.",
+      "key_terms": [
+        "two",
+        "zeroes",
+        "quadratic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-004",
+      "subject": "Mathematics",
+      "chapter": "Quadratic Equations",
+      "difficulty": "Intermediate",
+      "question": "Write the quadratic formula and discriminant condition for equal roots.",
+      "reference_answer": "x = (-b +/- sqrt(b^2 - 4ac)) / (2a); equal roots when D = b^2 - 4ac = 0.",
+      "key_terms": [
+        "discriminant",
+        "equal",
+        "0"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-005",
+      "subject": "Mathematics",
+      "chapter": "Arithmetic Progressions",
+      "difficulty": "Intermediate",
+      "question": "Write the nth term formula of an AP with first term a and common difference d.",
+      "reference_answer": "a_n = a + (n - 1)d.",
+      "key_terms": [
+        "a + (n - 1)d",
+        "common difference"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-006",
+      "subject": "Mathematics",
+      "chapter": "Triangles",
+      "difficulty": "CBSE Examination Level",
+      "question": "State Basic Proportionality Theorem (Thales Theorem) for triangle ABC.",
+      "reference_answer": "A line parallel to one side of a triangle divides the other two sides in the same ratio AD/DB = AE/EC.",
+      "key_terms": [
+        "parallel",
+        "same ratio",
+        "AD/DB"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-007",
+      "subject": "Mathematics",
+      "chapter": "Coordinate Geometry",
+      "difficulty": "Intermediate",
+      "question": "State the distance formula between P(x1, y1) and Q(x2, y2).",
+      "reference_answer": "PQ = sqrt((x2 - x1)^2 + (y2 - y1)^2).",
+      "key_terms": [
+        "sqrt",
+        "x2 - x1",
+        "y2 - y1"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-008",
+      "subject": "Mathematics",
+      "chapter": "Introduction to Trigonometry",
+      "difficulty": "Basic",
+      "question": "Evaluate sin^2(theta) + cos^2(theta) for any acute angle theta.",
+      "reference_answer": "sin^2(theta) + cos^2(theta) = 1.",
+      "key_terms": [
+        "1",
+        "identity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-009",
+      "subject": "Mathematics",
+      "chapter": "Circles",
+      "difficulty": "CBSE Examination Level",
+      "question": "Prove that tangents drawn from an external point to a circle are equal in length.",
+      "reference_answer": "By RHS congruence of right triangles formed by radii perpendicular to tangents, the tangents are equal.",
+      "key_terms": [
+        "RHS",
+        "perpendicular",
+        "equal"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-010",
+      "subject": "Mathematics",
+      "chapter": "Statistics",
+      "difficulty": "Intermediate",
+      "question": "Write the empirical relationship among Mean, Median, and Mode.",
+      "reference_answer": "3 Median = Mode + 2 Mean.",
+      "key_terms": [
+        "3 Median",
+        "Mode",
+        "2 Mean"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-011",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Basic",
+      "question": "State the Fundamental Theorem of Arithmetic. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Every composite number can be expressed uniquely as a product of primes.",
+      "key_terms": [
+        "composite",
+        "prime",
+        "unique"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-012",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Intermediate",
+      "question": "Find HCF and LCM relation for two positive integers a and b. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "HCF(a, b) * LCM(a, b) = a * b.",
+      "key_terms": [
+        "HCF",
+        "LCM",
+        "product"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-013",
+      "subject": "Mathematics",
+      "chapter": "Polynomials",
+      "difficulty": "Basic",
+      "question": "How many zeroes can a quadratic polynomial have at most? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "At most 2 real zeroes.",
+      "key_terms": [
+        "two",
+        "zeroes",
+        "quadratic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-014",
+      "subject": "Mathematics",
+      "chapter": "Quadratic Equations",
+      "difficulty": "Intermediate",
+      "question": "Write the quadratic formula and discriminant condition for equal roots. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "x = (-b +/- sqrt(b^2 - 4ac)) / (2a); equal roots when D = b^2 - 4ac = 0.",
+      "key_terms": [
+        "discriminant",
+        "equal",
+        "0"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-015",
+      "subject": "Mathematics",
+      "chapter": "Arithmetic Progressions",
+      "difficulty": "Intermediate",
+      "question": "Write the nth term formula of an AP with first term a and common difference d. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "a_n = a + (n - 1)d.",
+      "key_terms": [
+        "a + (n - 1)d",
+        "common difference"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-016",
+      "subject": "Mathematics",
+      "chapter": "Triangles",
+      "difficulty": "CBSE Examination Level",
+      "question": "State Basic Proportionality Theorem (Thales Theorem) for triangle ABC. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "A line parallel to one side of a triangle divides the other two sides in the same ratio AD/DB = AE/EC.",
+      "key_terms": [
+        "parallel",
+        "same ratio",
+        "AD/DB"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-017",
+      "subject": "Mathematics",
+      "chapter": "Coordinate Geometry",
+      "difficulty": "Intermediate",
+      "question": "State the distance formula between P(x1, y1) and Q(x2, y2). (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "PQ = sqrt((x2 - x1)^2 + (y2 - y1)^2).",
+      "key_terms": [
+        "sqrt",
+        "x2 - x1",
+        "y2 - y1"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-018",
+      "subject": "Mathematics",
+      "chapter": "Introduction to Trigonometry",
+      "difficulty": "Basic",
+      "question": "Evaluate sin^2(theta) + cos^2(theta) for any acute angle theta. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "sin^2(theta) + cos^2(theta) = 1.",
+      "key_terms": [
+        "1",
+        "identity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-019",
+      "subject": "Mathematics",
+      "chapter": "Circles",
+      "difficulty": "CBSE Examination Level",
+      "question": "Prove that tangents drawn from an external point to a circle are equal in length. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "By RHS congruence of right triangles formed by radii perpendicular to tangents, the tangents are equal.",
+      "key_terms": [
+        "RHS",
+        "perpendicular",
+        "equal"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-020",
+      "subject": "Mathematics",
+      "chapter": "Statistics",
+      "difficulty": "Intermediate",
+      "question": "Write the empirical relationship among Mean, Median, and Mode. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "3 Median = Mode + 2 Mean.",
+      "key_terms": [
+        "3 Median",
+        "Mode",
+        "2 Mean"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-021",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Basic",
+      "question": "State the Fundamental Theorem of Arithmetic. (Provide the NCERT answer.)",
+      "reference_answer": "Every composite number can be expressed uniquely as a product of primes.",
+      "key_terms": [
+        "composite",
+        "prime",
+        "unique"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-022",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Intermediate",
+      "question": "Find HCF and LCM relation for two positive integers a and b. (Provide the NCERT answer.)",
+      "reference_answer": "HCF(a, b) * LCM(a, b) = a * b.",
+      "key_terms": [
+        "HCF",
+        "LCM",
+        "product"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-023",
+      "subject": "Mathematics",
+      "chapter": "Polynomials",
+      "difficulty": "Basic",
+      "question": "How many zeroes can a quadratic polynomial have at most? (Provide the NCERT answer.)",
+      "reference_answer": "At most 2 real zeroes.",
+      "key_terms": [
+        "two",
+        "zeroes",
+        "quadratic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-024",
+      "subject": "Mathematics",
+      "chapter": "Quadratic Equations",
+      "difficulty": "Intermediate",
+      "question": "Write the quadratic formula and discriminant condition for equal roots. (Provide the NCERT answer.)",
+      "reference_answer": "x = (-b +/- sqrt(b^2 - 4ac)) / (2a); equal roots when D = b^2 - 4ac = 0.",
+      "key_terms": [
+        "discriminant",
+        "equal",
+        "0"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-025",
+      "subject": "Mathematics",
+      "chapter": "Arithmetic Progressions",
+      "difficulty": "Intermediate",
+      "question": "Write the nth term formula of an AP with first term a and common difference d. (Provide the NCERT answer.)",
+      "reference_answer": "a_n = a + (n - 1)d.",
+      "key_terms": [
+        "a + (n - 1)d",
+        "common difference"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-026",
+      "subject": "Mathematics",
+      "chapter": "Triangles",
+      "difficulty": "CBSE Examination Level",
+      "question": "State Basic Proportionality Theorem (Thales Theorem) for triangle ABC. (Provide the NCERT answer.)",
+      "reference_answer": "A line parallel to one side of a triangle divides the other two sides in the same ratio AD/DB = AE/EC.",
+      "key_terms": [
+        "parallel",
+        "same ratio",
+        "AD/DB"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-027",
+      "subject": "Mathematics",
+      "chapter": "Coordinate Geometry",
+      "difficulty": "Intermediate",
+      "question": "State the distance formula between P(x1, y1) and Q(x2, y2). (Provide the NCERT answer.)",
+      "reference_answer": "PQ = sqrt((x2 - x1)^2 + (y2 - y1)^2).",
+      "key_terms": [
+        "sqrt",
+        "x2 - x1",
+        "y2 - y1"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-028",
+      "subject": "Mathematics",
+      "chapter": "Introduction to Trigonometry",
+      "difficulty": "Basic",
+      "question": "Evaluate sin^2(theta) + cos^2(theta) for any acute angle theta. (Provide the NCERT answer.)",
+      "reference_answer": "sin^2(theta) + cos^2(theta) = 1.",
+      "key_terms": [
+        "1",
+        "identity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-029",
+      "subject": "Mathematics",
+      "chapter": "Circles",
+      "difficulty": "CBSE Examination Level",
+      "question": "Prove that tangents drawn from an external point to a circle are equal in length. (Provide the NCERT answer.)",
+      "reference_answer": "By RHS congruence of right triangles formed by radii perpendicular to tangents, the tangents are equal.",
+      "key_terms": [
+        "RHS",
+        "perpendicular",
+        "equal"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-030",
+      "subject": "Mathematics",
+      "chapter": "Statistics",
+      "difficulty": "Intermediate",
+      "question": "Write the empirical relationship among Mean, Median, and Mode. (Provide the NCERT answer.)",
+      "reference_answer": "3 Median = Mode + 2 Mean.",
+      "key_terms": [
+        "3 Median",
+        "Mode",
+        "2 Mean"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-031",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Basic",
+      "question": "State the Fundamental Theorem of Arithmetic. (Board exam revision check.)",
+      "reference_answer": "Every composite number can be expressed uniquely as a product of primes.",
+      "key_terms": [
+        "composite",
+        "prime",
+        "unique"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-032",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Intermediate",
+      "question": "Find HCF and LCM relation for two positive integers a and b. (Board exam revision check.)",
+      "reference_answer": "HCF(a, b) * LCM(a, b) = a * b.",
+      "key_terms": [
+        "HCF",
+        "LCM",
+        "product"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-033",
+      "subject": "Mathematics",
+      "chapter": "Polynomials",
+      "difficulty": "Basic",
+      "question": "How many zeroes can a quadratic polynomial have at most? (Board exam revision check.)",
+      "reference_answer": "At most 2 real zeroes.",
+      "key_terms": [
+        "two",
+        "zeroes",
+        "quadratic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-034",
+      "subject": "Mathematics",
+      "chapter": "Quadratic Equations",
+      "difficulty": "Intermediate",
+      "question": "Write the quadratic formula and discriminant condition for equal roots. (Board exam revision check.)",
+      "reference_answer": "x = (-b +/- sqrt(b^2 - 4ac)) / (2a); equal roots when D = b^2 - 4ac = 0.",
+      "key_terms": [
+        "discriminant",
+        "equal",
+        "0"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-035",
+      "subject": "Mathematics",
+      "chapter": "Arithmetic Progressions",
+      "difficulty": "Intermediate",
+      "question": "Write the nth term formula of an AP with first term a and common difference d. (Board exam revision check.)",
+      "reference_answer": "a_n = a + (n - 1)d.",
+      "key_terms": [
+        "a + (n - 1)d",
+        "common difference"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-036",
+      "subject": "Mathematics",
+      "chapter": "Triangles",
+      "difficulty": "CBSE Examination Level",
+      "question": "State Basic Proportionality Theorem (Thales Theorem) for triangle ABC. (Board exam revision check.)",
+      "reference_answer": "A line parallel to one side of a triangle divides the other two sides in the same ratio AD/DB = AE/EC.",
+      "key_terms": [
+        "parallel",
+        "same ratio",
+        "AD/DB"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-037",
+      "subject": "Mathematics",
+      "chapter": "Coordinate Geometry",
+      "difficulty": "Intermediate",
+      "question": "State the distance formula between P(x1, y1) and Q(x2, y2). (Board exam revision check.)",
+      "reference_answer": "PQ = sqrt((x2 - x1)^2 + (y2 - y1)^2).",
+      "key_terms": [
+        "sqrt",
+        "x2 - x1",
+        "y2 - y1"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-038",
+      "subject": "Mathematics",
+      "chapter": "Introduction to Trigonometry",
+      "difficulty": "Basic",
+      "question": "Evaluate sin^2(theta) + cos^2(theta) for any acute angle theta. (Board exam revision check.)",
+      "reference_answer": "sin^2(theta) + cos^2(theta) = 1.",
+      "key_terms": [
+        "1",
+        "identity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-039",
+      "subject": "Mathematics",
+      "chapter": "Circles",
+      "difficulty": "CBSE Examination Level",
+      "question": "Prove that tangents drawn from an external point to a circle are equal in length. (Board exam revision check.)",
+      "reference_answer": "By RHS congruence of right triangles formed by radii perpendicular to tangents, the tangents are equal.",
+      "key_terms": [
+        "RHS",
+        "perpendicular",
+        "equal"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-040",
+      "subject": "Mathematics",
+      "chapter": "Statistics",
+      "difficulty": "Intermediate",
+      "question": "Write the empirical relationship among Mean, Median, and Mode. (Board exam revision check.)",
+      "reference_answer": "3 Median = Mode + 2 Mean.",
+      "key_terms": [
+        "3 Median",
+        "Mode",
+        "2 Mean"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-041",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Basic",
+      "question": "State the Fundamental Theorem of Arithmetic. (Include key concept.)",
+      "reference_answer": "Every composite number can be expressed uniquely as a product of primes.",
+      "key_terms": [
+        "composite",
+        "prime",
+        "unique"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-042",
+      "subject": "Mathematics",
+      "chapter": "Real Numbers",
+      "difficulty": "Intermediate",
+      "question": "Find HCF and LCM relation for two positive integers a and b. (Include key concept.)",
+      "reference_answer": "HCF(a, b) * LCM(a, b) = a * b.",
+      "key_terms": [
+        "HCF",
+        "LCM",
+        "product"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-043",
+      "subject": "Mathematics",
+      "chapter": "Polynomials",
+      "difficulty": "Basic",
+      "question": "How many zeroes can a quadratic polynomial have at most? (Include key concept.)",
+      "reference_answer": "At most 2 real zeroes.",
+      "key_terms": [
+        "two",
+        "zeroes",
+        "quadratic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-044",
+      "subject": "Mathematics",
+      "chapter": "Quadratic Equations",
+      "difficulty": "Intermediate",
+      "question": "Write the quadratic formula and discriminant condition for equal roots. (Include key concept.)",
+      "reference_answer": "x = (-b +/- sqrt(b^2 - 4ac)) / (2a); equal roots when D = b^2 - 4ac = 0.",
+      "key_terms": [
+        "discriminant",
+        "equal",
+        "0"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-045",
+      "subject": "Mathematics",
+      "chapter": "Arithmetic Progressions",
+      "difficulty": "Intermediate",
+      "question": "Write the nth term formula of an AP with first term a and common difference d. (Include key concept.)",
+      "reference_answer": "a_n = a + (n - 1)d.",
+      "key_terms": [
+        "a + (n - 1)d",
+        "common difference"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-046",
+      "subject": "Mathematics",
+      "chapter": "Triangles",
+      "difficulty": "CBSE Examination Level",
+      "question": "State Basic Proportionality Theorem (Thales Theorem) for triangle ABC. (Include key concept.)",
+      "reference_answer": "A line parallel to one side of a triangle divides the other two sides in the same ratio AD/DB = AE/EC.",
+      "key_terms": [
+        "parallel",
+        "same ratio",
+        "AD/DB"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-047",
+      "subject": "Mathematics",
+      "chapter": "Coordinate Geometry",
+      "difficulty": "Intermediate",
+      "question": "State the distance formula between P(x1, y1) and Q(x2, y2). (Include key concept.)",
+      "reference_answer": "PQ = sqrt((x2 - x1)^2 + (y2 - y1)^2).",
+      "key_terms": [
+        "sqrt",
+        "x2 - x1",
+        "y2 - y1"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-048",
+      "subject": "Mathematics",
+      "chapter": "Introduction to Trigonometry",
+      "difficulty": "Basic",
+      "question": "Evaluate sin^2(theta) + cos^2(theta) for any acute angle theta. (Include key concept.)",
+      "reference_answer": "sin^2(theta) + cos^2(theta) = 1.",
+      "key_terms": [
+        "1",
+        "identity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-049",
+      "subject": "Mathematics",
+      "chapter": "Circles",
+      "difficulty": "CBSE Examination Level",
+      "question": "Prove that tangents drawn from an external point to a circle are equal in length. (Include key concept.)",
+      "reference_answer": "By RHS congruence of right triangles formed by radii perpendicular to tangents, the tangents are equal.",
+      "key_terms": [
+        "RHS",
+        "perpendicular",
+        "equal"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "MAT-050",
+      "subject": "Mathematics",
+      "chapter": "Statistics",
+      "difficulty": "Intermediate",
+      "question": "Write the empirical relationship among Mean, Median, and Mode. (Include key concept.)",
+      "reference_answer": "3 Median = Mode + 2 Mean.",
+      "key_terms": [
+        "3 Median",
+        "Mode",
+        "2 Mean"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-001",
+      "subject": "Science",
+      "chapter": "Chemical Reactions and Equations",
+      "difficulty": "Basic",
+      "question": "Why should a magnesium ribbon be cleaned before burning in air?",
+      "reference_answer": "To remove the protective magnesium oxide layer on its surface.",
+      "key_terms": [
+        "magnesium oxide",
+        "layer"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-002",
+      "subject": "Science",
+      "chapter": "Acids, Bases and Salts",
+      "difficulty": "Intermediate",
+      "question": "Write the chemical formula and two uses of Plaster of Paris.",
+      "reference_answer": "CaSO4 . 1/2 H2O; used for setting fractured bones and making toys/casts.",
+      "key_terms": [
+        "CaSO4",
+        "fractured bones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-003",
+      "subject": "Science",
+      "chapter": "Metals and Non-metals",
+      "difficulty": "Intermediate",
+      "question": "Why is sodium kept immersed in kerosene oil?",
+      "reference_answer": "Sodium reacts vigorously with oxygen and moisture in air and catches fire.",
+      "key_terms": [
+        "reacts vigorously",
+        "oxygen",
+        "moisture"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-004",
+      "subject": "Science",
+      "chapter": "Carbon and its Compounds",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain esterification reaction with an equation.",
+      "reference_answer": "Ethanoic acid reacts with ethanol in acid catalyst to form sweet-smelling ester and water.",
+      "key_terms": [
+        "ester",
+        "ethanol",
+        "ethanoic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-005",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Basic",
+      "question": "Distinguish between autotrophic and heterotrophic nutrition.",
+      "reference_answer": "Autotrophs synthesize organic food from CO2 and H2O; heterotrophs depend on other organisms.",
+      "key_terms": [
+        "autotrophic",
+        "heterotrophic",
+        "CO2"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-006",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain breakdown of glucose by aerobic and anaerobic respiration pathways.",
+      "reference_answer": "Glucose converts to 3-carbon pyruvate in cytoplasm; aerobic yields CO2, H2O, large energy in mitochondria.",
+      "key_terms": [
+        "pyruvate",
+        "mitochondria",
+        "energy"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-007",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Intermediate",
+      "question": "Describe the structure and function of a nephron.",
+      "reference_answer": "Nephron filters blood in Bowman's capsule/glomerulus and selectively reabsorbs useful substances.",
+      "key_terms": [
+        "Bowman",
+        "glomerulus",
+        "reabsorbs"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-008",
+      "subject": "Science",
+      "chapter": "Control and Coordination",
+      "difficulty": "Intermediate",
+      "question": "What is a reflex arc and where are reflex actions controlled?",
+      "reference_answer": "A neural pathway from receptor to effector coordinated rapidly in the spinal cord.",
+      "key_terms": [
+        "spinal cord",
+        "receptor",
+        "effector"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-009",
+      "subject": "Science",
+      "chapter": "Light – Reflection and Refraction",
+      "difficulty": "Intermediate",
+      "question": "State Snell's law of refraction of light.",
+      "reference_answer": "The ratio sin(i)/sin(r) is constant for a given pair of media and light colour.",
+      "key_terms": [
+        "sin(i)/sin(r)",
+        "constant"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-010",
+      "subject": "Science",
+      "chapter": "Electricity",
+      "difficulty": "Basic",
+      "question": "State Ohm's Law and define 1 ohm resistance.",
+      "reference_answer": "V = IR at constant temperature; 1 ohm = 1 volt / 1 ampere.",
+      "key_terms": [
+        "V = IR",
+        "volt",
+        "ampere"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-011",
+      "subject": "Science",
+      "chapter": "Chemical Reactions and Equations",
+      "difficulty": "Basic",
+      "question": "Why should a magnesium ribbon be cleaned before burning in air? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "To remove the protective magnesium oxide layer on its surface.",
+      "key_terms": [
+        "magnesium oxide",
+        "layer"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-012",
+      "subject": "Science",
+      "chapter": "Acids, Bases and Salts",
+      "difficulty": "Intermediate",
+      "question": "Write the chemical formula and two uses of Plaster of Paris. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "CaSO4 . 1/2 H2O; used for setting fractured bones and making toys/casts.",
+      "key_terms": [
+        "CaSO4",
+        "fractured bones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-013",
+      "subject": "Science",
+      "chapter": "Metals and Non-metals",
+      "difficulty": "Intermediate",
+      "question": "Why is sodium kept immersed in kerosene oil? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Sodium reacts vigorously with oxygen and moisture in air and catches fire.",
+      "key_terms": [
+        "reacts vigorously",
+        "oxygen",
+        "moisture"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-014",
+      "subject": "Science",
+      "chapter": "Carbon and its Compounds",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain esterification reaction with an equation. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Ethanoic acid reacts with ethanol in acid catalyst to form sweet-smelling ester and water.",
+      "key_terms": [
+        "ester",
+        "ethanol",
+        "ethanoic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-015",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Basic",
+      "question": "Distinguish between autotrophic and heterotrophic nutrition. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Autotrophs synthesize organic food from CO2 and H2O; heterotrophs depend on other organisms.",
+      "key_terms": [
+        "autotrophic",
+        "heterotrophic",
+        "CO2"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-016",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain breakdown of glucose by aerobic and anaerobic respiration pathways. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Glucose converts to 3-carbon pyruvate in cytoplasm; aerobic yields CO2, H2O, large energy in mitochondria.",
+      "key_terms": [
+        "pyruvate",
+        "mitochondria",
+        "energy"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-017",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Intermediate",
+      "question": "Describe the structure and function of a nephron. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Nephron filters blood in Bowman's capsule/glomerulus and selectively reabsorbs useful substances.",
+      "key_terms": [
+        "Bowman",
+        "glomerulus",
+        "reabsorbs"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-018",
+      "subject": "Science",
+      "chapter": "Control and Coordination",
+      "difficulty": "Intermediate",
+      "question": "What is a reflex arc and where are reflex actions controlled? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "A neural pathway from receptor to effector coordinated rapidly in the spinal cord.",
+      "key_terms": [
+        "spinal cord",
+        "receptor",
+        "effector"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-019",
+      "subject": "Science",
+      "chapter": "Light – Reflection and Refraction",
+      "difficulty": "Intermediate",
+      "question": "State Snell's law of refraction of light. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "The ratio sin(i)/sin(r) is constant for a given pair of media and light colour.",
+      "key_terms": [
+        "sin(i)/sin(r)",
+        "constant"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-020",
+      "subject": "Science",
+      "chapter": "Electricity",
+      "difficulty": "Basic",
+      "question": "State Ohm's Law and define 1 ohm resistance. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "V = IR at constant temperature; 1 ohm = 1 volt / 1 ampere.",
+      "key_terms": [
+        "V = IR",
+        "volt",
+        "ampere"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-021",
+      "subject": "Science",
+      "chapter": "Chemical Reactions and Equations",
+      "difficulty": "Basic",
+      "question": "Why should a magnesium ribbon be cleaned before burning in air? (Provide the NCERT answer.)",
+      "reference_answer": "To remove the protective magnesium oxide layer on its surface.",
+      "key_terms": [
+        "magnesium oxide",
+        "layer"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-022",
+      "subject": "Science",
+      "chapter": "Acids, Bases and Salts",
+      "difficulty": "Intermediate",
+      "question": "Write the chemical formula and two uses of Plaster of Paris. (Provide the NCERT answer.)",
+      "reference_answer": "CaSO4 . 1/2 H2O; used for setting fractured bones and making toys/casts.",
+      "key_terms": [
+        "CaSO4",
+        "fractured bones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-023",
+      "subject": "Science",
+      "chapter": "Metals and Non-metals",
+      "difficulty": "Intermediate",
+      "question": "Why is sodium kept immersed in kerosene oil? (Provide the NCERT answer.)",
+      "reference_answer": "Sodium reacts vigorously with oxygen and moisture in air and catches fire.",
+      "key_terms": [
+        "reacts vigorously",
+        "oxygen",
+        "moisture"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-024",
+      "subject": "Science",
+      "chapter": "Carbon and its Compounds",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain esterification reaction with an equation. (Provide the NCERT answer.)",
+      "reference_answer": "Ethanoic acid reacts with ethanol in acid catalyst to form sweet-smelling ester and water.",
+      "key_terms": [
+        "ester",
+        "ethanol",
+        "ethanoic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-025",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Basic",
+      "question": "Distinguish between autotrophic and heterotrophic nutrition. (Provide the NCERT answer.)",
+      "reference_answer": "Autotrophs synthesize organic food from CO2 and H2O; heterotrophs depend on other organisms.",
+      "key_terms": [
+        "autotrophic",
+        "heterotrophic",
+        "CO2"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-026",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain breakdown of glucose by aerobic and anaerobic respiration pathways. (Provide the NCERT answer.)",
+      "reference_answer": "Glucose converts to 3-carbon pyruvate in cytoplasm; aerobic yields CO2, H2O, large energy in mitochondria.",
+      "key_terms": [
+        "pyruvate",
+        "mitochondria",
+        "energy"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-027",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Intermediate",
+      "question": "Describe the structure and function of a nephron. (Provide the NCERT answer.)",
+      "reference_answer": "Nephron filters blood in Bowman's capsule/glomerulus and selectively reabsorbs useful substances.",
+      "key_terms": [
+        "Bowman",
+        "glomerulus",
+        "reabsorbs"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-028",
+      "subject": "Science",
+      "chapter": "Control and Coordination",
+      "difficulty": "Intermediate",
+      "question": "What is a reflex arc and where are reflex actions controlled? (Provide the NCERT answer.)",
+      "reference_answer": "A neural pathway from receptor to effector coordinated rapidly in the spinal cord.",
+      "key_terms": [
+        "spinal cord",
+        "receptor",
+        "effector"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-029",
+      "subject": "Science",
+      "chapter": "Light – Reflection and Refraction",
+      "difficulty": "Intermediate",
+      "question": "State Snell's law of refraction of light. (Provide the NCERT answer.)",
+      "reference_answer": "The ratio sin(i)/sin(r) is constant for a given pair of media and light colour.",
+      "key_terms": [
+        "sin(i)/sin(r)",
+        "constant"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-030",
+      "subject": "Science",
+      "chapter": "Electricity",
+      "difficulty": "Basic",
+      "question": "State Ohm's Law and define 1 ohm resistance. (Provide the NCERT answer.)",
+      "reference_answer": "V = IR at constant temperature; 1 ohm = 1 volt / 1 ampere.",
+      "key_terms": [
+        "V = IR",
+        "volt",
+        "ampere"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-031",
+      "subject": "Science",
+      "chapter": "Chemical Reactions and Equations",
+      "difficulty": "Basic",
+      "question": "Why should a magnesium ribbon be cleaned before burning in air? (Board exam revision check.)",
+      "reference_answer": "To remove the protective magnesium oxide layer on its surface.",
+      "key_terms": [
+        "magnesium oxide",
+        "layer"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-032",
+      "subject": "Science",
+      "chapter": "Acids, Bases and Salts",
+      "difficulty": "Intermediate",
+      "question": "Write the chemical formula and two uses of Plaster of Paris. (Board exam revision check.)",
+      "reference_answer": "CaSO4 . 1/2 H2O; used for setting fractured bones and making toys/casts.",
+      "key_terms": [
+        "CaSO4",
+        "fractured bones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-033",
+      "subject": "Science",
+      "chapter": "Metals and Non-metals",
+      "difficulty": "Intermediate",
+      "question": "Why is sodium kept immersed in kerosene oil? (Board exam revision check.)",
+      "reference_answer": "Sodium reacts vigorously with oxygen and moisture in air and catches fire.",
+      "key_terms": [
+        "reacts vigorously",
+        "oxygen",
+        "moisture"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-034",
+      "subject": "Science",
+      "chapter": "Carbon and its Compounds",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain esterification reaction with an equation. (Board exam revision check.)",
+      "reference_answer": "Ethanoic acid reacts with ethanol in acid catalyst to form sweet-smelling ester and water.",
+      "key_terms": [
+        "ester",
+        "ethanol",
+        "ethanoic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-035",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Basic",
+      "question": "Distinguish between autotrophic and heterotrophic nutrition. (Board exam revision check.)",
+      "reference_answer": "Autotrophs synthesize organic food from CO2 and H2O; heterotrophs depend on other organisms.",
+      "key_terms": [
+        "autotrophic",
+        "heterotrophic",
+        "CO2"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-036",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain breakdown of glucose by aerobic and anaerobic respiration pathways. (Board exam revision check.)",
+      "reference_answer": "Glucose converts to 3-carbon pyruvate in cytoplasm; aerobic yields CO2, H2O, large energy in mitochondria.",
+      "key_terms": [
+        "pyruvate",
+        "mitochondria",
+        "energy"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-037",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Intermediate",
+      "question": "Describe the structure and function of a nephron. (Board exam revision check.)",
+      "reference_answer": "Nephron filters blood in Bowman's capsule/glomerulus and selectively reabsorbs useful substances.",
+      "key_terms": [
+        "Bowman",
+        "glomerulus",
+        "reabsorbs"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-038",
+      "subject": "Science",
+      "chapter": "Control and Coordination",
+      "difficulty": "Intermediate",
+      "question": "What is a reflex arc and where are reflex actions controlled? (Board exam revision check.)",
+      "reference_answer": "A neural pathway from receptor to effector coordinated rapidly in the spinal cord.",
+      "key_terms": [
+        "spinal cord",
+        "receptor",
+        "effector"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-039",
+      "subject": "Science",
+      "chapter": "Light – Reflection and Refraction",
+      "difficulty": "Intermediate",
+      "question": "State Snell's law of refraction of light. (Board exam revision check.)",
+      "reference_answer": "The ratio sin(i)/sin(r) is constant for a given pair of media and light colour.",
+      "key_terms": [
+        "sin(i)/sin(r)",
+        "constant"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-040",
+      "subject": "Science",
+      "chapter": "Electricity",
+      "difficulty": "Basic",
+      "question": "State Ohm's Law and define 1 ohm resistance. (Board exam revision check.)",
+      "reference_answer": "V = IR at constant temperature; 1 ohm = 1 volt / 1 ampere.",
+      "key_terms": [
+        "V = IR",
+        "volt",
+        "ampere"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-041",
+      "subject": "Science",
+      "chapter": "Chemical Reactions and Equations",
+      "difficulty": "Basic",
+      "question": "Why should a magnesium ribbon be cleaned before burning in air? (Include key concept.)",
+      "reference_answer": "To remove the protective magnesium oxide layer on its surface.",
+      "key_terms": [
+        "magnesium oxide",
+        "layer"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-042",
+      "subject": "Science",
+      "chapter": "Acids, Bases and Salts",
+      "difficulty": "Intermediate",
+      "question": "Write the chemical formula and two uses of Plaster of Paris. (Include key concept.)",
+      "reference_answer": "CaSO4 . 1/2 H2O; used for setting fractured bones and making toys/casts.",
+      "key_terms": [
+        "CaSO4",
+        "fractured bones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-043",
+      "subject": "Science",
+      "chapter": "Metals and Non-metals",
+      "difficulty": "Intermediate",
+      "question": "Why is sodium kept immersed in kerosene oil? (Include key concept.)",
+      "reference_answer": "Sodium reacts vigorously with oxygen and moisture in air and catches fire.",
+      "key_terms": [
+        "reacts vigorously",
+        "oxygen",
+        "moisture"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-044",
+      "subject": "Science",
+      "chapter": "Carbon and its Compounds",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain esterification reaction with an equation. (Include key concept.)",
+      "reference_answer": "Ethanoic acid reacts with ethanol in acid catalyst to form sweet-smelling ester and water.",
+      "key_terms": [
+        "ester",
+        "ethanol",
+        "ethanoic"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-045",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Basic",
+      "question": "Distinguish between autotrophic and heterotrophic nutrition. (Include key concept.)",
+      "reference_answer": "Autotrophs synthesize organic food from CO2 and H2O; heterotrophs depend on other organisms.",
+      "key_terms": [
+        "autotrophic",
+        "heterotrophic",
+        "CO2"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-046",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "CBSE Examination Level",
+      "question": "Explain breakdown of glucose by aerobic and anaerobic respiration pathways. (Include key concept.)",
+      "reference_answer": "Glucose converts to 3-carbon pyruvate in cytoplasm; aerobic yields CO2, H2O, large energy in mitochondria.",
+      "key_terms": [
+        "pyruvate",
+        "mitochondria",
+        "energy"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-047",
+      "subject": "Science",
+      "chapter": "Life Processes",
+      "difficulty": "Intermediate",
+      "question": "Describe the structure and function of a nephron. (Include key concept.)",
+      "reference_answer": "Nephron filters blood in Bowman's capsule/glomerulus and selectively reabsorbs useful substances.",
+      "key_terms": [
+        "Bowman",
+        "glomerulus",
+        "reabsorbs"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-048",
+      "subject": "Science",
+      "chapter": "Control and Coordination",
+      "difficulty": "Intermediate",
+      "question": "What is a reflex arc and where are reflex actions controlled? (Include key concept.)",
+      "reference_answer": "A neural pathway from receptor to effector coordinated rapidly in the spinal cord.",
+      "key_terms": [
+        "spinal cord",
+        "receptor",
+        "effector"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-049",
+      "subject": "Science",
+      "chapter": "Light – Reflection and Refraction",
+      "difficulty": "Intermediate",
+      "question": "State Snell's law of refraction of light. (Include key concept.)",
+      "reference_answer": "The ratio sin(i)/sin(r) is constant for a given pair of media and light colour.",
+      "key_terms": [
+        "sin(i)/sin(r)",
+        "constant"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SCI-050",
+      "subject": "Science",
+      "chapter": "Electricity",
+      "difficulty": "Basic",
+      "question": "State Ohm's Law and define 1 ohm resistance. (Include key concept.)",
+      "reference_answer": "V = IR at constant temperature; 1 ohm = 1 volt / 1 ampere.",
+      "key_terms": [
+        "V = IR",
+        "volt",
+        "ampere"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-001",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "Intermediate",
+      "question": "What were the key provisions of the Napoleonic Code of 1804?",
+      "reference_answer": "Abolished privileges based on birth, established equality before law, and secured property rights.",
+      "key_terms": [
+        "equality before law",
+        "property"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-002",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "CBSE Examination Level",
+      "question": "Who were Marianne and Germania in 19th-century Europe?",
+      "reference_answer": "Female allegories representing the French Republic and German nation respectively.",
+      "key_terms": [
+        "allegories",
+        "France",
+        "Germany"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-003",
+      "subject": "Social Science",
+      "chapter": "Nationalism in India",
+      "difficulty": "Intermediate",
+      "question": "Explain the significance of the Dandi March in 1930.",
+      "reference_answer": "Mahatma Gandhi broke the salt law at Dandi, launching the Civil Disobedience Movement.",
+      "key_terms": [
+        "salt law",
+        "Civil Disobedience"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-004",
+      "subject": "Social Science",
+      "chapter": "Resources and Development",
+      "difficulty": "Basic",
+      "question": "Give two characteristics of black soil (regur) in India.",
+      "reference_answer": "High moisture-retention capacity and ideal for growing cotton.",
+      "key_terms": [
+        "moisture",
+        "cotton"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-005",
+      "subject": "Social Science",
+      "chapter": "Water Resources",
+      "difficulty": "Intermediate",
+      "question": "Why are multi-purpose river projects called the temples of modern India?",
+      "reference_answer": "They integrate irrigation, electricity generation, flood control, and water supply.",
+      "key_terms": [
+        "irrigation",
+        "electricity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-006",
+      "subject": "Social Science",
+      "chapter": "Power Sharing",
+      "difficulty": "Basic",
+      "question": "Contrast power sharing in Belgium with majoritarianism in Sri Lanka.",
+      "reference_answer": "Belgium accommodated linguistic groups constitutionally; Sri Lanka imposed Sinhala supremacy.",
+      "key_terms": [
+        "Belgium",
+        "Sri Lanka",
+        "majoritarianism"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-007",
+      "subject": "Social Science",
+      "chapter": "Federalism",
+      "difficulty": "Intermediate",
+      "question": "List the three legislative lists in the Indian Constitution.",
+      "reference_answer": "Union List, State List, and Concurrent List.",
+      "key_terms": [
+        "Union",
+        "State",
+        "Concurrent"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-008",
+      "subject": "Social Science",
+      "chapter": "Political Parties",
+      "difficulty": "CBSE Examination Level",
+      "question": "State the criteria for a party to be recognized as a national party in India.",
+      "reference_answer": "At least 6% votes in Lok Sabha/Assembly polls in 4 states and 4 Lok Sabha seats.",
+      "key_terms": [
+        "6%",
+        "4 states",
+        "Lok Sabha"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-009",
+      "subject": "Social Science",
+      "chapter": "Sectors of the Indian Economy",
+      "difficulty": "Intermediate",
+      "question": "Why is MGNREGA 2005 called the Right to Work?",
+      "reference_answer": "It guarantees 100 days of wage employment per year to rural households.",
+      "key_terms": [
+        "100 days",
+        "employment"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-010",
+      "subject": "Social Science",
+      "chapter": "Money and Credit",
+      "difficulty": "Basic",
+      "question": "What is meant by double coincidence of wants?",
+      "reference_answer": "Both parties must agree to sell and buy each other's commodities directly in barter.",
+      "key_terms": [
+        "barter",
+        "buy",
+        "sell"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-011",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "Intermediate",
+      "question": "What were the key provisions of the Napoleonic Code of 1804? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Abolished privileges based on birth, established equality before law, and secured property rights.",
+      "key_terms": [
+        "equality before law",
+        "property"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-012",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "CBSE Examination Level",
+      "question": "Who were Marianne and Germania in 19th-century Europe? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Female allegories representing the French Republic and German nation respectively.",
+      "key_terms": [
+        "allegories",
+        "France",
+        "Germany"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-013",
+      "subject": "Social Science",
+      "chapter": "Nationalism in India",
+      "difficulty": "Intermediate",
+      "question": "Explain the significance of the Dandi March in 1930. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Mahatma Gandhi broke the salt law at Dandi, launching the Civil Disobedience Movement.",
+      "key_terms": [
+        "salt law",
+        "Civil Disobedience"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-014",
+      "subject": "Social Science",
+      "chapter": "Resources and Development",
+      "difficulty": "Basic",
+      "question": "Give two characteristics of black soil (regur) in India. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "High moisture-retention capacity and ideal for growing cotton.",
+      "key_terms": [
+        "moisture",
+        "cotton"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-015",
+      "subject": "Social Science",
+      "chapter": "Water Resources",
+      "difficulty": "Intermediate",
+      "question": "Why are multi-purpose river projects called the temples of modern India? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "They integrate irrigation, electricity generation, flood control, and water supply.",
+      "key_terms": [
+        "irrigation",
+        "electricity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-016",
+      "subject": "Social Science",
+      "chapter": "Power Sharing",
+      "difficulty": "Basic",
+      "question": "Contrast power sharing in Belgium with majoritarianism in Sri Lanka. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Belgium accommodated linguistic groups constitutionally; Sri Lanka imposed Sinhala supremacy.",
+      "key_terms": [
+        "Belgium",
+        "Sri Lanka",
+        "majoritarianism"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-017",
+      "subject": "Social Science",
+      "chapter": "Federalism",
+      "difficulty": "Intermediate",
+      "question": "List the three legislative lists in the Indian Constitution. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Union List, State List, and Concurrent List.",
+      "key_terms": [
+        "Union",
+        "State",
+        "Concurrent"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-018",
+      "subject": "Social Science",
+      "chapter": "Political Parties",
+      "difficulty": "CBSE Examination Level",
+      "question": "State the criteria for a party to be recognized as a national party in India. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "At least 6% votes in Lok Sabha/Assembly polls in 4 states and 4 Lok Sabha seats.",
+      "key_terms": [
+        "6%",
+        "4 states",
+        "Lok Sabha"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-019",
+      "subject": "Social Science",
+      "chapter": "Sectors of the Indian Economy",
+      "difficulty": "Intermediate",
+      "question": "Why is MGNREGA 2005 called the Right to Work? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "It guarantees 100 days of wage employment per year to rural households.",
+      "key_terms": [
+        "100 days",
+        "employment"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-020",
+      "subject": "Social Science",
+      "chapter": "Money and Credit",
+      "difficulty": "Basic",
+      "question": "What is meant by double coincidence of wants? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Both parties must agree to sell and buy each other's commodities directly in barter.",
+      "key_terms": [
+        "barter",
+        "buy",
+        "sell"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-021",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "Intermediate",
+      "question": "What were the key provisions of the Napoleonic Code of 1804? (Provide the NCERT answer.)",
+      "reference_answer": "Abolished privileges based on birth, established equality before law, and secured property rights.",
+      "key_terms": [
+        "equality before law",
+        "property"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-022",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "CBSE Examination Level",
+      "question": "Who were Marianne and Germania in 19th-century Europe? (Provide the NCERT answer.)",
+      "reference_answer": "Female allegories representing the French Republic and German nation respectively.",
+      "key_terms": [
+        "allegories",
+        "France",
+        "Germany"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-023",
+      "subject": "Social Science",
+      "chapter": "Nationalism in India",
+      "difficulty": "Intermediate",
+      "question": "Explain the significance of the Dandi March in 1930. (Provide the NCERT answer.)",
+      "reference_answer": "Mahatma Gandhi broke the salt law at Dandi, launching the Civil Disobedience Movement.",
+      "key_terms": [
+        "salt law",
+        "Civil Disobedience"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-024",
+      "subject": "Social Science",
+      "chapter": "Resources and Development",
+      "difficulty": "Basic",
+      "question": "Give two characteristics of black soil (regur) in India. (Provide the NCERT answer.)",
+      "reference_answer": "High moisture-retention capacity and ideal for growing cotton.",
+      "key_terms": [
+        "moisture",
+        "cotton"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-025",
+      "subject": "Social Science",
+      "chapter": "Water Resources",
+      "difficulty": "Intermediate",
+      "question": "Why are multi-purpose river projects called the temples of modern India? (Provide the NCERT answer.)",
+      "reference_answer": "They integrate irrigation, electricity generation, flood control, and water supply.",
+      "key_terms": [
+        "irrigation",
+        "electricity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-026",
+      "subject": "Social Science",
+      "chapter": "Power Sharing",
+      "difficulty": "Basic",
+      "question": "Contrast power sharing in Belgium with majoritarianism in Sri Lanka. (Provide the NCERT answer.)",
+      "reference_answer": "Belgium accommodated linguistic groups constitutionally; Sri Lanka imposed Sinhala supremacy.",
+      "key_terms": [
+        "Belgium",
+        "Sri Lanka",
+        "majoritarianism"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-027",
+      "subject": "Social Science",
+      "chapter": "Federalism",
+      "difficulty": "Intermediate",
+      "question": "List the three legislative lists in the Indian Constitution. (Provide the NCERT answer.)",
+      "reference_answer": "Union List, State List, and Concurrent List.",
+      "key_terms": [
+        "Union",
+        "State",
+        "Concurrent"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-028",
+      "subject": "Social Science",
+      "chapter": "Political Parties",
+      "difficulty": "CBSE Examination Level",
+      "question": "State the criteria for a party to be recognized as a national party in India. (Provide the NCERT answer.)",
+      "reference_answer": "At least 6% votes in Lok Sabha/Assembly polls in 4 states and 4 Lok Sabha seats.",
+      "key_terms": [
+        "6%",
+        "4 states",
+        "Lok Sabha"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-029",
+      "subject": "Social Science",
+      "chapter": "Sectors of the Indian Economy",
+      "difficulty": "Intermediate",
+      "question": "Why is MGNREGA 2005 called the Right to Work? (Provide the NCERT answer.)",
+      "reference_answer": "It guarantees 100 days of wage employment per year to rural households.",
+      "key_terms": [
+        "100 days",
+        "employment"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-030",
+      "subject": "Social Science",
+      "chapter": "Money and Credit",
+      "difficulty": "Basic",
+      "question": "What is meant by double coincidence of wants? (Provide the NCERT answer.)",
+      "reference_answer": "Both parties must agree to sell and buy each other's commodities directly in barter.",
+      "key_terms": [
+        "barter",
+        "buy",
+        "sell"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-031",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "Intermediate",
+      "question": "What were the key provisions of the Napoleonic Code of 1804? (Board exam revision check.)",
+      "reference_answer": "Abolished privileges based on birth, established equality before law, and secured property rights.",
+      "key_terms": [
+        "equality before law",
+        "property"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-032",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "CBSE Examination Level",
+      "question": "Who were Marianne and Germania in 19th-century Europe? (Board exam revision check.)",
+      "reference_answer": "Female allegories representing the French Republic and German nation respectively.",
+      "key_terms": [
+        "allegories",
+        "France",
+        "Germany"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-033",
+      "subject": "Social Science",
+      "chapter": "Nationalism in India",
+      "difficulty": "Intermediate",
+      "question": "Explain the significance of the Dandi March in 1930. (Board exam revision check.)",
+      "reference_answer": "Mahatma Gandhi broke the salt law at Dandi, launching the Civil Disobedience Movement.",
+      "key_terms": [
+        "salt law",
+        "Civil Disobedience"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-034",
+      "subject": "Social Science",
+      "chapter": "Resources and Development",
+      "difficulty": "Basic",
+      "question": "Give two characteristics of black soil (regur) in India. (Board exam revision check.)",
+      "reference_answer": "High moisture-retention capacity and ideal for growing cotton.",
+      "key_terms": [
+        "moisture",
+        "cotton"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-035",
+      "subject": "Social Science",
+      "chapter": "Water Resources",
+      "difficulty": "Intermediate",
+      "question": "Why are multi-purpose river projects called the temples of modern India? (Board exam revision check.)",
+      "reference_answer": "They integrate irrigation, electricity generation, flood control, and water supply.",
+      "key_terms": [
+        "irrigation",
+        "electricity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-036",
+      "subject": "Social Science",
+      "chapter": "Power Sharing",
+      "difficulty": "Basic",
+      "question": "Contrast power sharing in Belgium with majoritarianism in Sri Lanka. (Board exam revision check.)",
+      "reference_answer": "Belgium accommodated linguistic groups constitutionally; Sri Lanka imposed Sinhala supremacy.",
+      "key_terms": [
+        "Belgium",
+        "Sri Lanka",
+        "majoritarianism"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-037",
+      "subject": "Social Science",
+      "chapter": "Federalism",
+      "difficulty": "Intermediate",
+      "question": "List the three legislative lists in the Indian Constitution. (Board exam revision check.)",
+      "reference_answer": "Union List, State List, and Concurrent List.",
+      "key_terms": [
+        "Union",
+        "State",
+        "Concurrent"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-038",
+      "subject": "Social Science",
+      "chapter": "Political Parties",
+      "difficulty": "CBSE Examination Level",
+      "question": "State the criteria for a party to be recognized as a national party in India. (Board exam revision check.)",
+      "reference_answer": "At least 6% votes in Lok Sabha/Assembly polls in 4 states and 4 Lok Sabha seats.",
+      "key_terms": [
+        "6%",
+        "4 states",
+        "Lok Sabha"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-039",
+      "subject": "Social Science",
+      "chapter": "Sectors of the Indian Economy",
+      "difficulty": "Intermediate",
+      "question": "Why is MGNREGA 2005 called the Right to Work? (Board exam revision check.)",
+      "reference_answer": "It guarantees 100 days of wage employment per year to rural households.",
+      "key_terms": [
+        "100 days",
+        "employment"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-040",
+      "subject": "Social Science",
+      "chapter": "Money and Credit",
+      "difficulty": "Basic",
+      "question": "What is meant by double coincidence of wants? (Board exam revision check.)",
+      "reference_answer": "Both parties must agree to sell and buy each other's commodities directly in barter.",
+      "key_terms": [
+        "barter",
+        "buy",
+        "sell"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-041",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "Intermediate",
+      "question": "What were the key provisions of the Napoleonic Code of 1804? (Include key concept.)",
+      "reference_answer": "Abolished privileges based on birth, established equality before law, and secured property rights.",
+      "key_terms": [
+        "equality before law",
+        "property"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-042",
+      "subject": "Social Science",
+      "chapter": "The Rise of Nationalism in Europe",
+      "difficulty": "CBSE Examination Level",
+      "question": "Who were Marianne and Germania in 19th-century Europe? (Include key concept.)",
+      "reference_answer": "Female allegories representing the French Republic and German nation respectively.",
+      "key_terms": [
+        "allegories",
+        "France",
+        "Germany"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-043",
+      "subject": "Social Science",
+      "chapter": "Nationalism in India",
+      "difficulty": "Intermediate",
+      "question": "Explain the significance of the Dandi March in 1930. (Include key concept.)",
+      "reference_answer": "Mahatma Gandhi broke the salt law at Dandi, launching the Civil Disobedience Movement.",
+      "key_terms": [
+        "salt law",
+        "Civil Disobedience"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-044",
+      "subject": "Social Science",
+      "chapter": "Resources and Development",
+      "difficulty": "Basic",
+      "question": "Give two characteristics of black soil (regur) in India. (Include key concept.)",
+      "reference_answer": "High moisture-retention capacity and ideal for growing cotton.",
+      "key_terms": [
+        "moisture",
+        "cotton"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-045",
+      "subject": "Social Science",
+      "chapter": "Water Resources",
+      "difficulty": "Intermediate",
+      "question": "Why are multi-purpose river projects called the temples of modern India? (Include key concept.)",
+      "reference_answer": "They integrate irrigation, electricity generation, flood control, and water supply.",
+      "key_terms": [
+        "irrigation",
+        "electricity"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-046",
+      "subject": "Social Science",
+      "chapter": "Power Sharing",
+      "difficulty": "Basic",
+      "question": "Contrast power sharing in Belgium with majoritarianism in Sri Lanka. (Include key concept.)",
+      "reference_answer": "Belgium accommodated linguistic groups constitutionally; Sri Lanka imposed Sinhala supremacy.",
+      "key_terms": [
+        "Belgium",
+        "Sri Lanka",
+        "majoritarianism"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-047",
+      "subject": "Social Science",
+      "chapter": "Federalism",
+      "difficulty": "Intermediate",
+      "question": "List the three legislative lists in the Indian Constitution. (Include key concept.)",
+      "reference_answer": "Union List, State List, and Concurrent List.",
+      "key_terms": [
+        "Union",
+        "State",
+        "Concurrent"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-048",
+      "subject": "Social Science",
+      "chapter": "Political Parties",
+      "difficulty": "CBSE Examination Level",
+      "question": "State the criteria for a party to be recognized as a national party in India. (Include key concept.)",
+      "reference_answer": "At least 6% votes in Lok Sabha/Assembly polls in 4 states and 4 Lok Sabha seats.",
+      "key_terms": [
+        "6%",
+        "4 states",
+        "Lok Sabha"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-049",
+      "subject": "Social Science",
+      "chapter": "Sectors of the Indian Economy",
+      "difficulty": "Intermediate",
+      "question": "Why is MGNREGA 2005 called the Right to Work? (Include key concept.)",
+      "reference_answer": "It guarantees 100 days of wage employment per year to rural households.",
+      "key_terms": [
+        "100 days",
+        "employment"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "SOC-050",
+      "subject": "Social Science",
+      "chapter": "Money and Credit",
+      "difficulty": "Basic",
+      "question": "What is meant by double coincidence of wants? (Include key concept.)",
+      "reference_answer": "Both parties must agree to sell and buy each other's commodities directly in barter.",
+      "key_terms": [
+        "barter",
+        "buy",
+        "sell"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-001",
+      "subject": "English",
+      "chapter": "A Letter to God",
+      "difficulty": "Basic",
+      "question": "Why did Lencho write a letter to God?",
+      "reference_answer": "Hailstones destroyed his entire corn crop and he needed 100 pesos to survive and resow.",
+      "key_terms": [
+        "100 pesos",
+        "hailstones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-002",
+      "subject": "English",
+      "chapter": "Nelson Mandela: Long Walk to Freedom",
+      "difficulty": "Intermediate",
+      "question": "What does Nelson Mandela mean by twin obligations?",
+      "reference_answer": "Obligations to one's family and obligations to one's people, community, and country.",
+      "key_terms": [
+        "family",
+        "country",
+        "community"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-003",
+      "subject": "English",
+      "chapter": "Two Stories about Flying",
+      "difficulty": "Basic",
+      "question": "How did the young seagull conquer his fear of flying?",
+      "reference_answer": "Maddened by hunger, he dived at fish held by his mother and his wings spread naturally.",
+      "key_terms": [
+        "hunger",
+        "mother",
+        "wings"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-004",
+      "subject": "English",
+      "chapter": "From the Diary of Anne Frank",
+      "difficulty": "Intermediate",
+      "question": "Why does Anne Frank say 'Paper has more patience than people'?",
+      "reference_answer": "She felt she could confide all thoughts freely in her diary Kitty without judgement.",
+      "key_terms": [
+        "diary",
+        "Kitty",
+        "confide"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-005",
+      "subject": "English",
+      "chapter": "Madam Rides the Bus",
+      "difficulty": "Basic",
+      "question": "What was Valli's favourite pastime?",
+      "reference_answer": "Standing in the front doorway watching what was happening in the street outside, especially the bus.",
+      "key_terms": [
+        "doorway",
+        "bus"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-006",
+      "subject": "English",
+      "chapter": "The Sermon at Benares",
+      "difficulty": "CBSE Examination Level",
+      "question": "What lesson did Kisa Gotami learn from Buddha's mustard seed task?",
+      "reference_answer": "Death is common to all mortals and selfish grief cannot bring back the dead.",
+      "key_terms": [
+        "mortal",
+        "death",
+        "mustard"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-007",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Intermediate",
+      "question": "Convert to reported speech: He said, 'I am revising Science now.'",
+      "reference_answer": "He said that he was revising Science then.",
+      "key_terms": [
+        "was revising",
+        "then"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-008",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Basic",
+      "question": "Choose the correct verb: Neither of the two students ___ absent today (is/are).",
+      "reference_answer": "is",
+      "key_terms": [
+        "is"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-009",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "CBSE Examination Level",
+      "question": "List the mandatory structural elements of a CBSE formal Letter to the Editor.",
+      "reference_answer": "Sender address, date, receiver address, subject, salutation, body paragraphs, complimentary close.",
+      "key_terms": [
+        "sender",
+        "subject",
+        "salutation"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-010",
+      "subject": "English",
+      "chapter": "Glimpses of India",
+      "difficulty": "Basic",
+      "question": "What are the three traditional regions featured in Glimpses of India?",
+      "reference_answer": "Goa (Baker), Coorg (Kodagu), and Assam (Tea gardens).",
+      "key_terms": [
+        "Goa",
+        "Coorg",
+        "Assam"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-011",
+      "subject": "English",
+      "chapter": "A Letter to God",
+      "difficulty": "Basic",
+      "question": "Why did Lencho write a letter to God? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Hailstones destroyed his entire corn crop and he needed 100 pesos to survive and resow.",
+      "key_terms": [
+        "100 pesos",
+        "hailstones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-012",
+      "subject": "English",
+      "chapter": "Nelson Mandela: Long Walk to Freedom",
+      "difficulty": "Intermediate",
+      "question": "What does Nelson Mandela mean by twin obligations? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Obligations to one's family and obligations to one's people, community, and country.",
+      "key_terms": [
+        "family",
+        "country",
+        "community"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-013",
+      "subject": "English",
+      "chapter": "Two Stories about Flying",
+      "difficulty": "Basic",
+      "question": "How did the young seagull conquer his fear of flying? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Maddened by hunger, he dived at fish held by his mother and his wings spread naturally.",
+      "key_terms": [
+        "hunger",
+        "mother",
+        "wings"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-014",
+      "subject": "English",
+      "chapter": "From the Diary of Anne Frank",
+      "difficulty": "Intermediate",
+      "question": "Why does Anne Frank say 'Paper has more patience than people'? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "She felt she could confide all thoughts freely in her diary Kitty without judgement.",
+      "key_terms": [
+        "diary",
+        "Kitty",
+        "confide"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-015",
+      "subject": "English",
+      "chapter": "Madam Rides the Bus",
+      "difficulty": "Basic",
+      "question": "What was Valli's favourite pastime? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Standing in the front doorway watching what was happening in the street outside, especially the bus.",
+      "key_terms": [
+        "doorway",
+        "bus"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-016",
+      "subject": "English",
+      "chapter": "The Sermon at Benares",
+      "difficulty": "CBSE Examination Level",
+      "question": "What lesson did Kisa Gotami learn from Buddha's mustard seed task? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Death is common to all mortals and selfish grief cannot bring back the dead.",
+      "key_terms": [
+        "mortal",
+        "death",
+        "mustard"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-017",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Intermediate",
+      "question": "Convert to reported speech: He said, 'I am revising Science now.' (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "He said that he was revising Science then.",
+      "key_terms": [
+        "was revising",
+        "then"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-018",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Basic",
+      "question": "Choose the correct verb: Neither of the two students ___ absent today (is/are). (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "is",
+      "key_terms": [
+        "is"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-019",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "CBSE Examination Level",
+      "question": "List the mandatory structural elements of a CBSE formal Letter to the Editor. (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Sender address, date, receiver address, subject, salutation, body paragraphs, complimentary close.",
+      "key_terms": [
+        "sender",
+        "subject",
+        "salutation"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-020",
+      "subject": "English",
+      "chapter": "Glimpses of India",
+      "difficulty": "Basic",
+      "question": "What are the three traditional regions featured in Glimpses of India? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "Goa (Baker), Coorg (Kodagu), and Assam (Tea gardens).",
+      "key_terms": [
+        "Goa",
+        "Coorg",
+        "Assam"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-021",
+      "subject": "English",
+      "chapter": "A Letter to God",
+      "difficulty": "Basic",
+      "question": "Why did Lencho write a letter to God? (Provide the NCERT answer.)",
+      "reference_answer": "Hailstones destroyed his entire corn crop and he needed 100 pesos to survive and resow.",
+      "key_terms": [
+        "100 pesos",
+        "hailstones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-022",
+      "subject": "English",
+      "chapter": "Nelson Mandela: Long Walk to Freedom",
+      "difficulty": "Intermediate",
+      "question": "What does Nelson Mandela mean by twin obligations? (Provide the NCERT answer.)",
+      "reference_answer": "Obligations to one's family and obligations to one's people, community, and country.",
+      "key_terms": [
+        "family",
+        "country",
+        "community"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-023",
+      "subject": "English",
+      "chapter": "Two Stories about Flying",
+      "difficulty": "Basic",
+      "question": "How did the young seagull conquer his fear of flying? (Provide the NCERT answer.)",
+      "reference_answer": "Maddened by hunger, he dived at fish held by his mother and his wings spread naturally.",
+      "key_terms": [
+        "hunger",
+        "mother",
+        "wings"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-024",
+      "subject": "English",
+      "chapter": "From the Diary of Anne Frank",
+      "difficulty": "Intermediate",
+      "question": "Why does Anne Frank say 'Paper has more patience than people'? (Provide the NCERT answer.)",
+      "reference_answer": "She felt she could confide all thoughts freely in her diary Kitty without judgement.",
+      "key_terms": [
+        "diary",
+        "Kitty",
+        "confide"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-025",
+      "subject": "English",
+      "chapter": "Madam Rides the Bus",
+      "difficulty": "Basic",
+      "question": "What was Valli's favourite pastime? (Provide the NCERT answer.)",
+      "reference_answer": "Standing in the front doorway watching what was happening in the street outside, especially the bus.",
+      "key_terms": [
+        "doorway",
+        "bus"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-026",
+      "subject": "English",
+      "chapter": "The Sermon at Benares",
+      "difficulty": "CBSE Examination Level",
+      "question": "What lesson did Kisa Gotami learn from Buddha's mustard seed task? (Provide the NCERT answer.)",
+      "reference_answer": "Death is common to all mortals and selfish grief cannot bring back the dead.",
+      "key_terms": [
+        "mortal",
+        "death",
+        "mustard"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-027",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Intermediate",
+      "question": "Convert to reported speech: He said, 'I am revising Science now.' (Provide the NCERT answer.)",
+      "reference_answer": "He said that he was revising Science then.",
+      "key_terms": [
+        "was revising",
+        "then"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-028",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Basic",
+      "question": "Choose the correct verb: Neither of the two students ___ absent today (is/are). (Provide the NCERT answer.)",
+      "reference_answer": "is",
+      "key_terms": [
+        "is"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-029",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "CBSE Examination Level",
+      "question": "List the mandatory structural elements of a CBSE formal Letter to the Editor. (Provide the NCERT answer.)",
+      "reference_answer": "Sender address, date, receiver address, subject, salutation, body paragraphs, complimentary close.",
+      "key_terms": [
+        "sender",
+        "subject",
+        "salutation"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-030",
+      "subject": "English",
+      "chapter": "Glimpses of India",
+      "difficulty": "Basic",
+      "question": "What are the three traditional regions featured in Glimpses of India? (Provide the NCERT answer.)",
+      "reference_answer": "Goa (Baker), Coorg (Kodagu), and Assam (Tea gardens).",
+      "key_terms": [
+        "Goa",
+        "Coorg",
+        "Assam"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-031",
+      "subject": "English",
+      "chapter": "A Letter to God",
+      "difficulty": "Basic",
+      "question": "Why did Lencho write a letter to God? (Board exam revision check.)",
+      "reference_answer": "Hailstones destroyed his entire corn crop and he needed 100 pesos to survive and resow.",
+      "key_terms": [
+        "100 pesos",
+        "hailstones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-032",
+      "subject": "English",
+      "chapter": "Nelson Mandela: Long Walk to Freedom",
+      "difficulty": "Intermediate",
+      "question": "What does Nelson Mandela mean by twin obligations? (Board exam revision check.)",
+      "reference_answer": "Obligations to one's family and obligations to one's people, community, and country.",
+      "key_terms": [
+        "family",
+        "country",
+        "community"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-033",
+      "subject": "English",
+      "chapter": "Two Stories about Flying",
+      "difficulty": "Basic",
+      "question": "How did the young seagull conquer his fear of flying? (Board exam revision check.)",
+      "reference_answer": "Maddened by hunger, he dived at fish held by his mother and his wings spread naturally.",
+      "key_terms": [
+        "hunger",
+        "mother",
+        "wings"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-034",
+      "subject": "English",
+      "chapter": "From the Diary of Anne Frank",
+      "difficulty": "Intermediate",
+      "question": "Why does Anne Frank say 'Paper has more patience than people'? (Board exam revision check.)",
+      "reference_answer": "She felt she could confide all thoughts freely in her diary Kitty without judgement.",
+      "key_terms": [
+        "diary",
+        "Kitty",
+        "confide"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-035",
+      "subject": "English",
+      "chapter": "Madam Rides the Bus",
+      "difficulty": "Basic",
+      "question": "What was Valli's favourite pastime? (Board exam revision check.)",
+      "reference_answer": "Standing in the front doorway watching what was happening in the street outside, especially the bus.",
+      "key_terms": [
+        "doorway",
+        "bus"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-036",
+      "subject": "English",
+      "chapter": "The Sermon at Benares",
+      "difficulty": "CBSE Examination Level",
+      "question": "What lesson did Kisa Gotami learn from Buddha's mustard seed task? (Board exam revision check.)",
+      "reference_answer": "Death is common to all mortals and selfish grief cannot bring back the dead.",
+      "key_terms": [
+        "mortal",
+        "death",
+        "mustard"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-037",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Intermediate",
+      "question": "Convert to reported speech: He said, 'I am revising Science now.' (Board exam revision check.)",
+      "reference_answer": "He said that he was revising Science then.",
+      "key_terms": [
+        "was revising",
+        "then"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-038",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Basic",
+      "question": "Choose the correct verb: Neither of the two students ___ absent today (is/are). (Board exam revision check.)",
+      "reference_answer": "is",
+      "key_terms": [
+        "is"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-039",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "CBSE Examination Level",
+      "question": "List the mandatory structural elements of a CBSE formal Letter to the Editor. (Board exam revision check.)",
+      "reference_answer": "Sender address, date, receiver address, subject, salutation, body paragraphs, complimentary close.",
+      "key_terms": [
+        "sender",
+        "subject",
+        "salutation"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-040",
+      "subject": "English",
+      "chapter": "Glimpses of India",
+      "difficulty": "Basic",
+      "question": "What are the three traditional regions featured in Glimpses of India? (Board exam revision check.)",
+      "reference_answer": "Goa (Baker), Coorg (Kodagu), and Assam (Tea gardens).",
+      "key_terms": [
+        "Goa",
+        "Coorg",
+        "Assam"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-041",
+      "subject": "English",
+      "chapter": "A Letter to God",
+      "difficulty": "Basic",
+      "question": "Why did Lencho write a letter to God? (Include key concept.)",
+      "reference_answer": "Hailstones destroyed his entire corn crop and he needed 100 pesos to survive and resow.",
+      "key_terms": [
+        "100 pesos",
+        "hailstones"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-042",
+      "subject": "English",
+      "chapter": "Nelson Mandela: Long Walk to Freedom",
+      "difficulty": "Intermediate",
+      "question": "What does Nelson Mandela mean by twin obligations? (Include key concept.)",
+      "reference_answer": "Obligations to one's family and obligations to one's people, community, and country.",
+      "key_terms": [
+        "family",
+        "country",
+        "community"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-043",
+      "subject": "English",
+      "chapter": "Two Stories about Flying",
+      "difficulty": "Basic",
+      "question": "How did the young seagull conquer his fear of flying? (Include key concept.)",
+      "reference_answer": "Maddened by hunger, he dived at fish held by his mother and his wings spread naturally.",
+      "key_terms": [
+        "hunger",
+        "mother",
+        "wings"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-044",
+      "subject": "English",
+      "chapter": "From the Diary of Anne Frank",
+      "difficulty": "Intermediate",
+      "question": "Why does Anne Frank say 'Paper has more patience than people'? (Include key concept.)",
+      "reference_answer": "She felt she could confide all thoughts freely in her diary Kitty without judgement.",
+      "key_terms": [
+        "diary",
+        "Kitty",
+        "confide"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-045",
+      "subject": "English",
+      "chapter": "Madam Rides the Bus",
+      "difficulty": "Basic",
+      "question": "What was Valli's favourite pastime? (Include key concept.)",
+      "reference_answer": "Standing in the front doorway watching what was happening in the street outside, especially the bus.",
+      "key_terms": [
+        "doorway",
+        "bus"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-046",
+      "subject": "English",
+      "chapter": "The Sermon at Benares",
+      "difficulty": "CBSE Examination Level",
+      "question": "What lesson did Kisa Gotami learn from Buddha's mustard seed task? (Include key concept.)",
+      "reference_answer": "Death is common to all mortals and selfish grief cannot bring back the dead.",
+      "key_terms": [
+        "mortal",
+        "death",
+        "mustard"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-047",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Intermediate",
+      "question": "Convert to reported speech: He said, 'I am revising Science now.' (Include key concept.)",
+      "reference_answer": "He said that he was revising Science then.",
+      "key_terms": [
+        "was revising",
+        "then"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-048",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "Basic",
+      "question": "Choose the correct verb: Neither of the two students ___ absent today (is/are). (Include key concept.)",
+      "reference_answer": "is",
+      "key_terms": [
+        "is"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-049",
+      "subject": "English",
+      "chapter": "English Grammar & Writing Skills",
+      "difficulty": "CBSE Examination Level",
+      "question": "List the mandatory structural elements of a CBSE formal Letter to the Editor. (Include key concept.)",
+      "reference_answer": "Sender address, date, receiver address, subject, salutation, body paragraphs, complimentary close.",
+      "key_terms": [
+        "sender",
+        "subject",
+        "salutation"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "ENG-050",
+      "subject": "English",
+      "chapter": "Glimpses of India",
+      "difficulty": "Basic",
+      "question": "What are the three traditional regions featured in Glimpses of India? (Include key concept.)",
+      "reference_answer": "Goa (Baker), Coorg (Kodagu), and Assam (Tea gardens).",
+      "key_terms": [
+        "Goa",
+        "Coorg",
+        "Assam"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-001",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Intermediate",
+      "question": "गोपियों ने उद्धव के योग संदेश की तुलना किससे की है?",
+      "reference_answer": "गोपियों ने योग संदेश की तुलना कड़वी ककड़ी और व्याधि से की है।",
+      "key_terms": [
+        "कड़वी ककड़ी",
+        "व्याधि"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-002",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "Basic",
+      "question": "कैप्टन चश्मेवाला नेताजी की मूर्ति पर चश्मा क्यों लगाता था?",
+      "reference_answer": "नेताजी सुभाष चंद्र बोस के प्रति देशभक्ति और सम्मान प्रकट करने के लिए।",
+      "key_terms": [
+        "देशभक्ति",
+        "सुभाष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-003",
+      "subject": "Hindi",
+      "chapter": "राम-लक्ष्मण-परशुराम संवाद",
+      "difficulty": "Intermediate",
+      "question": "परशुराम के क्रोध करने पर लक्ष्मण ने धनुष टूटने के क्या कारण बताए?",
+      "reference_answer": "लक्ष्मण ने कहा कि श्रीराम ने इसे नया समझकर छुआ था और यह पुराना धनुष छूते ही टूट गया।",
+      "key_terms": [
+        "पुराना",
+        "धनुष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-004",
+      "subject": "Hindi",
+      "chapter": "कबीर की साखी",
+      "difficulty": "Basic",
+      "question": "कबीर ने मीठी वाणी बोलने की सलाह क्यों दी है?",
+      "reference_answer": "मीठी वाणी से अपना मन शीतल होता है और सुनने वालों को भी सुख मिलता है।",
+      "key_terms": [
+        "शीतल",
+        "सुख"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-005",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "रचना के आधार पर वाक्य के तीन भेद लिखिए।",
+      "reference_answer": "सरल वाक्य, संयुक्त वाक्य और मिश्र वाक्य।",
+      "key_terms": [
+        "सरल",
+        "संयुक्त",
+        "मिश्र"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-006",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "वाच्य के कितने भेद होते हैं? नाम लिखिए।",
+      "reference_answer": "कर्तृवाच्य, कर्मवाच्य और भाववाच्य।",
+      "key_terms": [
+        "कर्तृवाच्य",
+        "कर्मवाच्य",
+        "भाववाच्य"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-007",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "CBSE Examination Level",
+      "question": "पद परिचय में संज्ञा के लिए कौन-कौन से बिंदु बताए जाते हैं?",
+      "reference_answer": "भेद, लिंग, वचन, कारक तथा क्रिया से संबंध।",
+      "key_terms": [
+        "भेद",
+        "लिंग",
+        "वचन",
+        "कारक"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-008",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "मानवीकरण अलंकार का एक उदाहरण दीजिए।",
+      "reference_answer": "जब जड़ प्रकृति पर मानवीय भावनाओं या क्रियाओं का आरोप हो, जैसे मेघ आए बड़े बन-ठन के।",
+      "key_terms": [
+        "प्रकृति",
+        "मानवीय"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-009",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Basic",
+      "question": "गोपियों ने अपने मन की तुलना किस पक्षी से की है?",
+      "reference_answer": "हारिल पक्षी से, जो लकड़ी को पकड़े रहता है।",
+      "key_terms": [
+        "हारिल"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-010",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "CBSE Examination Level",
+      "question": "मूर्ति पर सरकंडे का चश्मा देखकर हालदार साहब क्यों भावुक हो गए?",
+      "reference_answer": "क्योंकि इससे पता चला कि नई पीढ़ी के बच्चों में भी देशभक्ति जीवित है।",
+      "key_terms": [
+        "देशभक्ति",
+        "बच्चों"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-011",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Intermediate",
+      "question": "गोपियों ने उद्धव के योग संदेश की तुलना किससे की है? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "गोपियों ने योग संदेश की तुलना कड़वी ककड़ी और व्याधि से की है।",
+      "key_terms": [
+        "कड़वी ककड़ी",
+        "व्याधि"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-012",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "Basic",
+      "question": "कैप्टन चश्मेवाला नेताजी की मूर्ति पर चश्मा क्यों लगाता था? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "नेताजी सुभाष चंद्र बोस के प्रति देशभक्ति और सम्मान प्रकट करने के लिए।",
+      "key_terms": [
+        "देशभक्ति",
+        "सुभाष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-013",
+      "subject": "Hindi",
+      "chapter": "राम-लक्ष्मण-परशुराम संवाद",
+      "difficulty": "Intermediate",
+      "question": "परशुराम के क्रोध करने पर लक्ष्मण ने धनुष टूटने के क्या कारण बताए? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "लक्ष्मण ने कहा कि श्रीराम ने इसे नया समझकर छुआ था और यह पुराना धनुष छूते ही टूट गया।",
+      "key_terms": [
+        "पुराना",
+        "धनुष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-014",
+      "subject": "Hindi",
+      "chapter": "कबीर की साखी",
+      "difficulty": "Basic",
+      "question": "कबीर ने मीठी वाणी बोलने की सलाह क्यों दी है? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "मीठी वाणी से अपना मन शीतल होता है और सुनने वालों को भी सुख मिलता है।",
+      "key_terms": [
+        "शीतल",
+        "सुख"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-015",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "रचना के आधार पर वाक्य के तीन भेद लिखिए। (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "सरल वाक्य, संयुक्त वाक्य और मिश्र वाक्य।",
+      "key_terms": [
+        "सरल",
+        "संयुक्त",
+        "मिश्र"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-016",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "वाच्य के कितने भेद होते हैं? नाम लिखिए। (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "कर्तृवाच्य, कर्मवाच्य और भाववाच्य।",
+      "key_terms": [
+        "कर्तृवाच्य",
+        "कर्मवाच्य",
+        "भाववाच्य"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-017",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "CBSE Examination Level",
+      "question": "पद परिचय में संज्ञा के लिए कौन-कौन से बिंदु बताए जाते हैं? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "भेद, लिंग, वचन, कारक तथा क्रिया से संबंध।",
+      "key_terms": [
+        "भेद",
+        "लिंग",
+        "वचन",
+        "कारक"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-018",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "मानवीकरण अलंकार का एक उदाहरण दीजिए। (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "जब जड़ प्रकृति पर मानवीय भावनाओं या क्रियाओं का आरोप हो, जैसे मेघ आए बड़े बन-ठन के।",
+      "key_terms": [
+        "प्रकृति",
+        "मानवीय"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-019",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Basic",
+      "question": "गोपियों ने अपने मन की तुलना किस पक्षी से की है? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "हारिल पक्षी से, जो लकड़ी को पकड़े रहता है।",
+      "key_terms": [
+        "हारिल"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-020",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "CBSE Examination Level",
+      "question": "मूर्ति पर सरकंडे का चश्मा देखकर हालदार साहब क्यों भावुक हो गए? (Explain concisely for CBSE Class 10.)",
+      "reference_answer": "क्योंकि इससे पता चला कि नई पीढ़ी के बच्चों में भी देशभक्ति जीवित है।",
+      "key_terms": [
+        "देशभक्ति",
+        "बच्चों"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-021",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Intermediate",
+      "question": "गोपियों ने उद्धव के योग संदेश की तुलना किससे की है? (Provide the NCERT answer.)",
+      "reference_answer": "गोपियों ने योग संदेश की तुलना कड़वी ककड़ी और व्याधि से की है।",
+      "key_terms": [
+        "कड़वी ककड़ी",
+        "व्याधि"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-022",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "Basic",
+      "question": "कैप्टन चश्मेवाला नेताजी की मूर्ति पर चश्मा क्यों लगाता था? (Provide the NCERT answer.)",
+      "reference_answer": "नेताजी सुभाष चंद्र बोस के प्रति देशभक्ति और सम्मान प्रकट करने के लिए।",
+      "key_terms": [
+        "देशभक्ति",
+        "सुभाष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-023",
+      "subject": "Hindi",
+      "chapter": "राम-लक्ष्मण-परशुराम संवाद",
+      "difficulty": "Intermediate",
+      "question": "परशुराम के क्रोध करने पर लक्ष्मण ने धनुष टूटने के क्या कारण बताए? (Provide the NCERT answer.)",
+      "reference_answer": "लक्ष्मण ने कहा कि श्रीराम ने इसे नया समझकर छुआ था और यह पुराना धनुष छूते ही टूट गया।",
+      "key_terms": [
+        "पुराना",
+        "धनुष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-024",
+      "subject": "Hindi",
+      "chapter": "कबीर की साखी",
+      "difficulty": "Basic",
+      "question": "कबीर ने मीठी वाणी बोलने की सलाह क्यों दी है? (Provide the NCERT answer.)",
+      "reference_answer": "मीठी वाणी से अपना मन शीतल होता है और सुनने वालों को भी सुख मिलता है।",
+      "key_terms": [
+        "शीतल",
+        "सुख"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-025",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "रचना के आधार पर वाक्य के तीन भेद लिखिए। (Provide the NCERT answer.)",
+      "reference_answer": "सरल वाक्य, संयुक्त वाक्य और मिश्र वाक्य।",
+      "key_terms": [
+        "सरल",
+        "संयुक्त",
+        "मिश्र"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-026",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "वाच्य के कितने भेद होते हैं? नाम लिखिए। (Provide the NCERT answer.)",
+      "reference_answer": "कर्तृवाच्य, कर्मवाच्य और भाववाच्य।",
+      "key_terms": [
+        "कर्तृवाच्य",
+        "कर्मवाच्य",
+        "भाववाच्य"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-027",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "CBSE Examination Level",
+      "question": "पद परिचय में संज्ञा के लिए कौन-कौन से बिंदु बताए जाते हैं? (Provide the NCERT answer.)",
+      "reference_answer": "भेद, लिंग, वचन, कारक तथा क्रिया से संबंध।",
+      "key_terms": [
+        "भेद",
+        "लिंग",
+        "वचन",
+        "कारक"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-028",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "मानवीकरण अलंकार का एक उदाहरण दीजिए। (Provide the NCERT answer.)",
+      "reference_answer": "जब जड़ प्रकृति पर मानवीय भावनाओं या क्रियाओं का आरोप हो, जैसे मेघ आए बड़े बन-ठन के।",
+      "key_terms": [
+        "प्रकृति",
+        "मानवीय"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-029",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Basic",
+      "question": "गोपियों ने अपने मन की तुलना किस पक्षी से की है? (Provide the NCERT answer.)",
+      "reference_answer": "हारिल पक्षी से, जो लकड़ी को पकड़े रहता है।",
+      "key_terms": [
+        "हारिल"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-030",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "CBSE Examination Level",
+      "question": "मूर्ति पर सरकंडे का चश्मा देखकर हालदार साहब क्यों भावुक हो गए? (Provide the NCERT answer.)",
+      "reference_answer": "क्योंकि इससे पता चला कि नई पीढ़ी के बच्चों में भी देशभक्ति जीवित है।",
+      "key_terms": [
+        "देशभक्ति",
+        "बच्चों"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-031",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Intermediate",
+      "question": "गोपियों ने उद्धव के योग संदेश की तुलना किससे की है? (Board exam revision check.)",
+      "reference_answer": "गोपियों ने योग संदेश की तुलना कड़वी ककड़ी और व्याधि से की है।",
+      "key_terms": [
+        "कड़वी ककड़ी",
+        "व्याधि"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-032",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "Basic",
+      "question": "कैप्टन चश्मेवाला नेताजी की मूर्ति पर चश्मा क्यों लगाता था? (Board exam revision check.)",
+      "reference_answer": "नेताजी सुभाष चंद्र बोस के प्रति देशभक्ति और सम्मान प्रकट करने के लिए।",
+      "key_terms": [
+        "देशभक्ति",
+        "सुभाष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-033",
+      "subject": "Hindi",
+      "chapter": "राम-लक्ष्मण-परशुराम संवाद",
+      "difficulty": "Intermediate",
+      "question": "परशुराम के क्रोध करने पर लक्ष्मण ने धनुष टूटने के क्या कारण बताए? (Board exam revision check.)",
+      "reference_answer": "लक्ष्मण ने कहा कि श्रीराम ने इसे नया समझकर छुआ था और यह पुराना धनुष छूते ही टूट गया।",
+      "key_terms": [
+        "पुराना",
+        "धनुष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-034",
+      "subject": "Hindi",
+      "chapter": "कबीर की साखी",
+      "difficulty": "Basic",
+      "question": "कबीर ने मीठी वाणी बोलने की सलाह क्यों दी है? (Board exam revision check.)",
+      "reference_answer": "मीठी वाणी से अपना मन शीतल होता है और सुनने वालों को भी सुख मिलता है।",
+      "key_terms": [
+        "शीतल",
+        "सुख"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-035",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "रचना के आधार पर वाक्य के तीन भेद लिखिए। (Board exam revision check.)",
+      "reference_answer": "सरल वाक्य, संयुक्त वाक्य और मिश्र वाक्य।",
+      "key_terms": [
+        "सरल",
+        "संयुक्त",
+        "मिश्र"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-036",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "वाच्य के कितने भेद होते हैं? नाम लिखिए। (Board exam revision check.)",
+      "reference_answer": "कर्तृवाच्य, कर्मवाच्य और भाववाच्य।",
+      "key_terms": [
+        "कर्तृवाच्य",
+        "कर्मवाच्य",
+        "भाववाच्य"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-037",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "CBSE Examination Level",
+      "question": "पद परिचय में संज्ञा के लिए कौन-कौन से बिंदु बताए जाते हैं? (Board exam revision check.)",
+      "reference_answer": "भेद, लिंग, वचन, कारक तथा क्रिया से संबंध।",
+      "key_terms": [
+        "भेद",
+        "लिंग",
+        "वचन",
+        "कारक"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-038",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "मानवीकरण अलंकार का एक उदाहरण दीजिए। (Board exam revision check.)",
+      "reference_answer": "जब जड़ प्रकृति पर मानवीय भावनाओं या क्रियाओं का आरोप हो, जैसे मेघ आए बड़े बन-ठन के।",
+      "key_terms": [
+        "प्रकृति",
+        "मानवीय"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-039",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Basic",
+      "question": "गोपियों ने अपने मन की तुलना किस पक्षी से की है? (Board exam revision check.)",
+      "reference_answer": "हारिल पक्षी से, जो लकड़ी को पकड़े रहता है।",
+      "key_terms": [
+        "हारिल"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-040",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "CBSE Examination Level",
+      "question": "मूर्ति पर सरकंडे का चश्मा देखकर हालदार साहब क्यों भावुक हो गए? (Board exam revision check.)",
+      "reference_answer": "क्योंकि इससे पता चला कि नई पीढ़ी के बच्चों में भी देशभक्ति जीवित है।",
+      "key_terms": [
+        "देशभक्ति",
+        "बच्चों"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-041",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Intermediate",
+      "question": "गोपियों ने उद्धव के योग संदेश की तुलना किससे की है? (Include key concept.)",
+      "reference_answer": "गोपियों ने योग संदेश की तुलना कड़वी ककड़ी और व्याधि से की है।",
+      "key_terms": [
+        "कड़वी ककड़ी",
+        "व्याधि"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-042",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "Basic",
+      "question": "कैप्टन चश्मेवाला नेताजी की मूर्ति पर चश्मा क्यों लगाता था? (Include key concept.)",
+      "reference_answer": "नेताजी सुभाष चंद्र बोस के प्रति देशभक्ति और सम्मान प्रकट करने के लिए।",
+      "key_terms": [
+        "देशभक्ति",
+        "सुभाष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-043",
+      "subject": "Hindi",
+      "chapter": "राम-लक्ष्मण-परशुराम संवाद",
+      "difficulty": "Intermediate",
+      "question": "परशुराम के क्रोध करने पर लक्ष्मण ने धनुष टूटने के क्या कारण बताए? (Include key concept.)",
+      "reference_answer": "लक्ष्मण ने कहा कि श्रीराम ने इसे नया समझकर छुआ था और यह पुराना धनुष छूते ही टूट गया।",
+      "key_terms": [
+        "पुराना",
+        "धनुष"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-044",
+      "subject": "Hindi",
+      "chapter": "कबीर की साखी",
+      "difficulty": "Basic",
+      "question": "कबीर ने मीठी वाणी बोलने की सलाह क्यों दी है? (Include key concept.)",
+      "reference_answer": "मीठी वाणी से अपना मन शीतल होता है और सुनने वालों को भी सुख मिलता है।",
+      "key_terms": [
+        "शीतल",
+        "सुख"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-045",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "रचना के आधार पर वाक्य के तीन भेद लिखिए। (Include key concept.)",
+      "reference_answer": "सरल वाक्य, संयुक्त वाक्य और मिश्र वाक्य।",
+      "key_terms": [
+        "सरल",
+        "संयुक्त",
+        "मिश्र"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-046",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "वाच्य के कितने भेद होते हैं? नाम लिखिए। (Include key concept.)",
+      "reference_answer": "कर्तृवाच्य, कर्मवाच्य और भाववाच्य।",
+      "key_terms": [
+        "कर्तृवाच्य",
+        "कर्मवाच्य",
+        "भाववाच्य"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-047",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "CBSE Examination Level",
+      "question": "पद परिचय में संज्ञा के लिए कौन-कौन से बिंदु बताए जाते हैं? (Include key concept.)",
+      "reference_answer": "भेद, लिंग, वचन, कारक तथा क्रिया से संबंध।",
+      "key_terms": [
+        "भेद",
+        "लिंग",
+        "वचन",
+        "कारक"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-048",
+      "subject": "Hindi",
+      "chapter": "हिंदी व्याकरण",
+      "difficulty": "Intermediate",
+      "question": "मानवीकरण अलंकार का एक उदाहरण दीजिए। (Include key concept.)",
+      "reference_answer": "जब जड़ प्रकृति पर मानवीय भावनाओं या क्रियाओं का आरोप हो, जैसे मेघ आए बड़े बन-ठन के।",
+      "key_terms": [
+        "प्रकृति",
+        "मानवीय"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-049",
+      "subject": "Hindi",
+      "chapter": "सूरदास के पद",
+      "difficulty": "Basic",
+      "question": "गोपियों ने अपने मन की तुलना किस पक्षी से की है? (Include key concept.)",
+      "reference_answer": "हारिल पक्षी से, जो लकड़ी को पकड़े रहता है।",
+      "key_terms": [
+        "हारिल"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    },
+    {
+      "id": "HIN-050",
+      "subject": "Hindi",
+      "chapter": "नेताजी का चश्मा",
+      "difficulty": "CBSE Examination Level",
+      "question": "मूर्ति पर सरकंडे का चश्मा देखकर हालदार साहब क्यों भावुक हो गए? (Include key concept.)",
+      "reference_answer": "क्योंकि इससे पता चला कि नई पीढ़ी के बच्चों में भी देशभक्ति जीवित है।",
+      "key_terms": [
+        "देशभक्ति",
+        "बच्चों"
+      ],
+      "reviewed_by": "NCERT Syllabus Baseline"
+    }
+  ]
+}

@@ -9,6 +9,10 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.7
+      - key: APP_ENV
+        value: production
+      - key: REQUIRE_WEBHOOK_SECRET
+        value: "true"
       - key: COACH_API_BASE
         value: https://cbse-ai-study-coach-4g8s.onrender.com/api
       - key: WEB_APP_URL
@@ -17,7 +21,25 @@ services:
         sync: false
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
+      - key: ADMIN_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: STORAGE_BACKEND
+        value: r2
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: NVIDIA_KEY
         sync: false
       - key: WHATSAPP_VERIFY_TOKEN
         sync: false
@@ -26,4 +48,34 @@ services:
       - key: WHATSAPP_PHONE_NUMBER_ID
         sync: false
       - key: WHATSAPP_APP_SECRET
+        sync: false
+
+  - type: worker
+    name: cbse-class10-study-coach-worker
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: celery -A jobs.celery_app worker --loglevel=info --concurrency=2
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: STORAGE_BACKEND
+        value: r2
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: NVIDIA_KEY
         sync: false

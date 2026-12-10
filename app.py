@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import json
 import logging
 import os
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
+from api import api_router
 from coach_client import (
     CoachSettings,
     build_menu_text,
@@ -18,6 +20,11 @@ from coach_client import (
     route_user_text,
 )
 from coach_formatter import days_until_board_exam
+from config import AppConfig
+from database.session import check_database_health, init_database
+from jobs.celery_app import check_redis_health, is_celery_enabled
+from jobs.tasks import enqueue_telegram_event
+from security.auth import verify_telegram_webhook_secret
 from telegram_bot import (
     claim_telegram_update,
     configure_telegram_webhook,
@@ -38,8 +45,16 @@ logger = logging.getLogger("study_coach_bot")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Auto-register Telegram webhook on Render startup when token and base URL exist."""
+    """Initialize DB (when configured) and register Telegram webhook on startup."""
     load_dotenv_if_present()
+    cfg = AppConfig.from_env()
+    if cfg.database_configured:
+        try:
+            init_database(cfg.database_url)
+            logger.info("Database schema initialized.")
+        except Exception:
+            logger.exception("Database initialization failed on startup.")
+
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     base_url = (
         os.environ.get("TELEGRAM_WEBHOOK_BASE_URL")
@@ -58,6 +73,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="CBSE Class 10 AI Study Coach — 24/7 Bot", lifespan=lifespan)
+app.include_router(api_router)
 
 
 def _process_single_message(msg: IncomingMessage) -> None:
@@ -103,6 +119,8 @@ def health() -> dict[str, Any]:
         "days_to_boards": days_until_board_exam(),
         "telegram_configured": bool(os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()),
         "whatsapp_configured": bool(os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()),
+        "database": check_database_health(),
+        "redis": check_redis_health(),
     }
 
 
@@ -142,14 +160,23 @@ async def receive_telegram_webhook(
     background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
     """Accept incoming Telegram Bot updates and process replies asynchronously."""
+    cfg = AppConfig.from_env()
     expected_secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "").strip()
     provided_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "").strip()
-    if expected_secret and expected_secret != provided_secret:
+    if not verify_telegram_webhook_secret(
+        provided_secret,
+        expected_secret,
+        require_secret=cfg.require_webhook_secret,
+    ):
         raise HTTPException(status_code=403, detail="Invalid Telegram webhook secret.")
 
-    payload = await request.json()
+    raw_body = await request.body()
+    payload = json.loads(raw_body.decode("utf-8")) if raw_body else await request.json()
     event = extract_telegram_event(payload)
-    if event is not None and claim_telegram_update(event.update_id):
-        background_tasks.add_task(handle_telegram_event, event)
+    if event is not None and claim_telegram_update(event.update_id, payload_bytes=raw_body):
+        if is_celery_enabled():
+            enqueue_telegram_event(event)
+        else:
+            background_tasks.add_task(handle_telegram_event, event)
 
     return {"status": "ok"}

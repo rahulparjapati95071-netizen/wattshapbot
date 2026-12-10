@@ -7,7 +7,7 @@ import re
 from image_research.types import SubjectChapterInfo, VisualPlanItem
 from pdf_templates import DiagramBlock, StudyDocument, StudySection
 
-MAX_VISUALS_PER_PDF = 5
+MAX_VISUALS_PER_PDF = 10
 
 # Chapter -> curated educational visual plan templates.
 # Each entry represents a genuine learning visual (never decorative fluff).
@@ -252,6 +252,39 @@ _CHAPTER_VISUAL_PLANS: dict[str, list[VisualPlanItem]] = {
             importance="essential",
             fallback_diagram_key="nephron",
             keywords=("nephron", "kidney", "excretion", "urine"),
+        ),
+        VisualPlanItem(
+            concept="Alveoli and Gas Exchange",
+            image_type="diagram",
+            search_query="alveoli gas exchange lungs diagram",
+            preferred_sources=("Wikimedia Commons", "Openverse"),
+            placement_hint="alveoli gas exchange oxygen carbon dioxide lungs",
+            caption="Gas exchange between alveolar air and blood capillaries.",
+            importance="useful",
+            fallback_diagram_key="respiratory_system",
+            keywords=("alveoli", "gas", "exchange", "capillary"),
+        ),
+        VisualPlanItem(
+            concept="Human Excretory System",
+            image_type="diagram",
+            search_query="human excretory urinary system kidneys ureter bladder diagram",
+            preferred_sources=("Wikimedia Commons", "Openverse"),
+            placement_hint="excretory system kidneys ureters urinary bladder urethra",
+            caption="Human excretory system showing kidneys, ureters, urinary bladder, and urethra.",
+            importance="useful",
+            fallback_diagram_key="excretory_system",
+            keywords=("excretory", "kidneys", "ureter", "bladder"),
+        ),
+        VisualPlanItem(
+            concept="Open and Closed Stomata",
+            image_type="diagram",
+            search_query="stomata guard cells chloroplast leaf epidermis diagram",
+            preferred_sources=("Wikimedia Commons", "Openverse"),
+            placement_hint="stomata guard cells transpiration gaseous exchange",
+            caption="Stomatal pore flanked by guard cells controlling gas exchange and transpiration.",
+            importance="useful",
+            fallback_diagram_key="photosynthesis",
+            keywords=("stomata", "guard", "transpiration", "pore"),
         ),
     ],
     "Control and Coordination": [

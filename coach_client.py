@@ -1137,19 +1137,25 @@ def inspect_homework_file(
         is_media=True,
         media_desc=file_desc,
     )
-    parts = [
-        {"text": prompt},
-        {
-            "inline_data": {
-                "mime_type": normalized_mime,
-                "data": base64.b64encode(file_bytes).decode("ascii"),
-            }
-        },
-    ]
-
     last_exc: Exception | None = None
     for api_key in keys:
         try:
+            active_part = (
+                {
+                    "inline_data": {
+                        "mime_type": normalized_mime,
+                        "data": base64.b64encode(file_bytes).decode("ascii"),
+                    }
+                }
+                if len(file_bytes) <= GEMINI_INLINE_MAX_BYTES
+                else {
+                    "file_data": {
+                        "mime_type": normalized_mime,
+                        "file_uri": _upload_gemini_media_file(file_bytes, normalized_mime, api_key),
+                    }
+                }
+            )
+            parts = [{"text": prompt}, active_part]
             answer = _call_gemini(parts, api_key)
             if answer:
                 return validate_and_clean_answer(answer, profile, question=effective_caption).cleaned_text

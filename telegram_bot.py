@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
+import hashlib
 import html
 import logging
 import os
@@ -11,6 +12,7 @@ import re
 import threading
 import time
 from typing import Any
+import uuid
 
 import requests
 
@@ -30,6 +32,19 @@ from coach_client import (
     understand_audio_with_intent,
 )
 from coach_formatter import split_whatsapp_message
+from config import AppConfig
+from database.repository import (
+    claim_webhook_event,
+    create_generated_document,
+    get_or_create_telegram_user,
+    record_student_feedback,
+    record_user_activity,
+    save_conversation_message,
+)
+from database.session import get_db_session
+from security.quotas import check_and_consume_quota
+from security.rate_limiter import check_rate_limit
+from security.sanitizer import sanitize_untrusted_text, validate_upload_file
 
 logger = logging.getLogger("study_coach_bot.telegram")
 
@@ -104,7 +119,7 @@ BOT_SHORT_DESCRIPTION = (
 )
 
 
-def claim_telegram_update(update_id: int | None) -> bool:
+def claim_telegram_update(update_id: int | None, payload_bytes: bytes = b"") -> bool:
     """Return True the first time an update_id is seen; False for duplicate retries."""
     if update_id is None:
         return True
@@ -114,7 +129,20 @@ def claim_telegram_update(update_id: int | None) -> bool:
         _SEEN_UPDATE_IDS[update_id] = None
         while len(_SEEN_UPDATE_IDS) > _MAX_SEEN_UPDATE_IDS:
             _SEEN_UPDATE_IDS.popitem(last=False)
-        return True
+
+    cfg = AppConfig.from_env()
+    if cfg.database_configured:
+        try:
+            with get_db_session(cfg.database_url) as session:
+                return claim_webhook_event(
+                    session,
+                    platform="telegram",
+                    external_update_id=update_id,
+                    payload_bytes=payload_bytes,
+                )
+        except Exception:
+            logger.warning("Database webhook deduplication check failed; using memory fallback.", exc_info=True)
+    return True
 
 
 def clear_seen_updates() -> None:
@@ -171,6 +199,11 @@ class TelegramEvent:
     reply_to_file_name: str = ""
     reply_to_caption: str = ""
     update_id: int | None = None
+    telegram_user_id: int | None = None
+    telegram_username: str = ""
+    first_name: str = ""
+    last_name: str = ""
+    language_code: str = ""
 
 
 def _api_url(bot_token: str, method: str) -> str:
@@ -428,6 +461,8 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
         chat_id = str(((callback.get("message") or {}).get("chat") or {}).get("id", "")).strip()
         data = str(callback.get("data", "")).strip()
         callback_id = str(callback.get("id", "")).strip()
+        from_user = callback.get("from") if isinstance(callback.get("from"), dict) else {}
+        tg_uid = from_user.get("id") if isinstance(from_user.get("id"), int) else None
         if not chat_id:
             return None
         return TelegramEvent(
@@ -436,6 +471,11 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
             text=data,
             callback_id=callback_id,
             update_id=update_id,
+            telegram_user_id=tg_uid,
+            telegram_username=str(from_user.get("username") or "").strip(),
+            first_name=str(from_user.get("first_name") or "").strip(),
+            last_name=str(from_user.get("last_name") or "").strip(),
+            language_code=str(from_user.get("language_code") or "").strip(),
         )
 
     msg = payload.get("message") or payload.get("edited_message")
@@ -445,6 +485,12 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
     chat_id = str((msg.get("chat") or {}).get("id", "")).strip()
     if not chat_id:
         return None
+    from_user = msg.get("from") if isinstance(msg.get("from"), dict) else {}
+    tg_uid = from_user.get("id") if isinstance(from_user.get("id"), int) else None
+    tg_uname = str(from_user.get("username") or "").strip()
+    tg_first = str(from_user.get("first_name") or "").strip()
+    tg_last = str(from_user.get("last_name") or "").strip()
+    tg_lang = str(from_user.get("language_code") or "").strip()
 
     reply_to_text = ""
     reply_to_file_id = ""
@@ -474,7 +520,17 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
     text = str(msg.get("text", "")).strip()
     if text:
         if text.lower().split("@", 1)[0] == "/id":
-            return TelegramEvent(chat_id=chat_id, event_type="id", text=text, update_id=update_id)
+            return TelegramEvent(
+                chat_id=chat_id,
+                event_type="id",
+                text=text,
+                update_id=update_id,
+                telegram_user_id=tg_uid,
+                telegram_username=tg_uname,
+                first_name=tg_first,
+                last_name=tg_last,
+                language_code=tg_lang,
+            )
         return TelegramEvent(
             chat_id=chat_id,
             event_type="text",
@@ -485,6 +541,11 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
             reply_to_file_name=reply_to_file_name,
             reply_to_caption=reply_to_caption,
             update_id=update_id,
+            telegram_user_id=tg_uid,
+            telegram_username=tg_uname,
+            first_name=tg_first,
+            last_name=tg_last,
+            language_code=tg_lang,
         )
 
     media_kind, file_id, mime_type, file_name, file_size = _extract_media_from_message(msg)
@@ -503,9 +564,23 @@ def extract_telegram_event(payload: dict[str, Any]) -> TelegramEvent | None:
             reply_to_file_name=reply_to_file_name,
             reply_to_caption=reply_to_caption,
             update_id=update_id,
+            telegram_user_id=tg_uid,
+            telegram_username=tg_uname,
+            first_name=tg_first,
+            last_name=tg_last,
+            language_code=tg_lang,
         )
 
-    return TelegramEvent(chat_id=chat_id, event_type="unsupported", update_id=update_id)
+    return TelegramEvent(
+        chat_id=chat_id,
+        event_type="unsupported",
+        update_id=update_id,
+        telegram_user_id=tg_uid,
+        telegram_username=tg_uname,
+        first_name=tg_first,
+        last_name=tg_last,
+        language_code=tg_lang,
+    )
 
 
 def send_telegram_message(
@@ -717,6 +792,148 @@ def configure_telegram_webhook(
     return resp.json()
 
 
+def _resolve_numeric_tg_id(event: TelegramEvent) -> int | None:
+    if event.telegram_user_id is not None:
+        return event.telegram_user_id
+    try:
+        return int(event.chat_id)
+    except (TypeError, ValueError):
+        return None
+
+
+def _detect_quota_feature(event: TelegramEvent) -> str | None:
+    if event.event_type == "id":
+        return None
+    if event.event_type == "audio":
+        return "voice"
+    if event.event_type in {"image", "document"}:
+        if extract_pdf_topic(event.caption) is not None:
+            return "pdf"
+        if extract_image_prompt(event.caption) is not None:
+            return "image"
+        return "ai"
+    if event.event_type == "text":
+        low = event.text.strip().lower().lstrip("/").split("@", 1)[0].split(" ", 1)[0]
+        if low in {"hi", "hello", "hey", "start", "menu", "help", "?", "app", "links", "studio", "studios", "website"}:
+            return None
+        if extract_pdf_topic(event.text) is not None:
+            return "pdf"
+        if extract_image_prompt(event.text) is not None:
+            return "image"
+        return "ai"
+    return None
+
+
+def _register_and_check_limits(
+    event: TelegramEvent,
+    cfg: AppConfig,
+) -> tuple[uuid.UUID | None, str | None]:
+    """Register/fetch Telegram user, enforce rate limits and daily quotas, and log incoming turn."""
+    tg_id = _resolve_numeric_tg_id(event)
+    actor_key = f"tg:{tg_id if tg_id is not None else event.chat_id}"
+
+    rl = check_rate_limit(actor_key, limit=cfg.rate_limit_per_minute, window_seconds=60, redis_url=cfg.redis_url)
+    if not rl.allowed:
+        return None, (
+            f"You are sending requests very quickly. Please wait {rl.retry_after_seconds} seconds "
+            "and try again."
+        )
+
+    feature = _detect_quota_feature(event)
+    user_uuid: uuid.UUID | None = None
+    user_plan = "free"
+
+    if cfg.database_configured and tg_id is not None:
+        try:
+            with get_db_session(cfg.database_url) as session:
+                user, _ = get_or_create_telegram_user(
+                    session,
+                    telegram_user_id=tg_id,
+                    telegram_username=event.telegram_username or None,
+                    first_name=event.first_name or None,
+                    last_name=event.last_name or None,
+                    preferred_language=event.language_code or None,
+                )
+                user_uuid = user.id
+                user_plan = user.subscription_plan
+                if feature:
+                    qres = check_and_consume_quota(
+                        feature=feature,
+                        user_id=user_uuid,
+                        plan=user_plan,
+                        session=session,
+                        config=cfg,
+                    )
+                    if not qres.allowed:
+                        return user_uuid, (
+                            f"{qres.reason} Please try again tomorrow or review your usage on {cfg.web_app_url}."
+                        )
+                record_user_activity(
+                    session,
+                    user_id=user_uuid,
+                    activity_type=f"telegram_{event.event_type}",
+                    command=(event.text.split(" ", 1)[0][:64] if event.text.startswith("/") else None),
+                    metadata={"chat_id": event.chat_id},
+                )
+                if event.event_type in {"text", "callback"} and event.text:
+                    save_conversation_message(
+                        session,
+                        user_id=user_uuid,
+                        conversation_id=event.chat_id,
+                        message_type="user_text",
+                        message_text=sanitize_untrusted_text(event.text, max_chars=8000),
+                        retention_days=cfg.conversation_retention_days,
+                    )
+        except Exception:
+            logger.warning("DB user/quota persistence skipped safely.", exc_info=True)
+    elif feature and cfg.app_env == "production":
+        qres = check_and_consume_quota(
+            feature=feature,
+            actor_key=actor_key,
+            plan=user_plan,
+            config=cfg,
+        )
+        if not qres.allowed:
+            return None, qres.reason
+
+    return user_uuid, None
+
+
+def _persist_assistant_output(
+    cfg: AppConfig,
+    user_uuid: uuid.UUID | None,
+    event: TelegramEvent,
+    *,
+    reply_text: str = "",
+    pdf_info: tuple[str, bytes] | None = None,
+) -> None:
+    if not cfg.database_configured or user_uuid is None:
+        return
+    try:
+        with get_db_session(cfg.database_url) as session:
+            if reply_text:
+                save_conversation_message(
+                    session,
+                    user_id=user_uuid,
+                    conversation_id=event.chat_id,
+                    message_type="assistant_text",
+                    message_text=reply_text[:15000],
+                    retention_days=cfg.conversation_retention_days,
+                )
+            if pdf_info is not None:
+                pdf_topic, pdf_bytes = pdf_info
+                create_generated_document(
+                    session,
+                    user_id=user_uuid,
+                    title=pdf_topic,
+                    subject="CBSE Class 10",
+                    file_hash=hashlib.sha256(pdf_bytes).hexdigest(),
+                    generation_status="completed",
+                )
+    except Exception:
+        logger.warning("Failed persisting assistant output to database.", exc_info=True)
+
+
 def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) -> None:
     """Process a Telegram text, callback, or photo event and send the reply."""
     load_dotenv_if_present()
@@ -724,11 +941,27 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
     if not token:
         return
 
+    cfg = AppConfig.from_env()
     settings = CoachSettings.from_env()
     reply_markup: dict[str, Any] | None = None
 
     if event.event_type == "callback":
         answer_callback_query(token, event.callback_id)
+
+    if event.event_type in {"image", "document", "audio"}:
+        ok_file, file_err = validate_upload_file(
+            filename=event.file_name,
+            file_size=event.file_size,
+            max_bytes=cfg.max_upload_bytes,
+        )
+        if not ok_file:
+            send_telegram_message(token, event.chat_id, file_err)
+            return
+
+    user_uuid, guard_err = _register_and_check_limits(event, cfg)
+    if guard_err:
+        send_telegram_message(token, event.chat_id, guard_err)
+        return
 
     send_chat_action(token, event.chat_id, "typing")
 
@@ -736,24 +969,28 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
         if event.event_type == "id":
             reply = f"Your Telegram Chat ID: `{event.chat_id}`"
         elif event.event_type == "callback":
-            reply, reply_markup = _resolve_callback(event.text, settings)
+            reply, reply_markup = _resolve_callback(event.text, settings, user_uuid=user_uuid, cfg=cfg)
         elif event.event_type == "text":
+            safe_reply_ctx = sanitize_untrusted_text(event.reply_to_text, max_chars=4000)
             pdf_topic = extract_pdf_topic(event.text)
             pdf_source_context = ""
             if pdf_topic is not None:
                 is_vague = pdf_topic == "" or pdf_topic.lower() in _VAGUE_REPLY_TARGETS
-                if event.reply_to_text:
+                if safe_reply_ctx:
                     if is_vague:
-                        pdf_topic = _derive_topic_from_reply(event.reply_to_text)
-                        pdf_source_context = event.reply_to_text
-                    elif _has_keyword_overlap(pdf_topic, event.reply_to_text):
-                        pdf_source_context = event.reply_to_text
+                        pdf_topic = _derive_topic_from_reply(safe_reply_ctx)
+                        pdf_source_context = safe_reply_ctx
+                    elif _has_keyword_overlap(pdf_topic, safe_reply_ctx):
+                        pdf_source_context = safe_reply_ctx
                 elif event.reply_to_file_id:
                     replied_bytes = download_telegram_file(token, event.reply_to_file_id)
-                    replied_text = extract_text_from_document_bytes(
-                        replied_bytes,
-                        event.reply_to_mime_type,
-                        event.reply_to_file_name,
+                    replied_text = sanitize_untrusted_text(
+                        extract_text_from_document_bytes(
+                            replied_bytes,
+                            event.reply_to_mime_type,
+                            event.reply_to_file_name,
+                        ),
+                        max_chars=12000,
                     )
                     if not replied_text and event.reply_to_mime_type.startswith("image/"):
                         replied_text = inspect_homework_image(
@@ -762,7 +999,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                             "Extract all text, questions, and formulas accurately.",
                             settings,
                         )
-                    pdf_source_context = replied_text or event.reply_to_caption
+                    pdf_source_context = replied_text or sanitize_untrusted_text(event.reply_to_caption, max_chars=2000)
                     if is_vague:
                         pdf_topic = _derive_topic_from_reply(
                             pdf_source_context,
@@ -771,7 +1008,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                 else:
                     recent_label, recent_text = get_recent_chat_context(event.chat_id)
                     if recent_text and (is_vague or _has_keyword_overlap(pdf_topic, f"{recent_label}\n{recent_text}")):
-                        pdf_source_context = recent_text
+                        pdf_source_context = sanitize_untrusted_text(recent_text, max_chars=12000)
                         if is_vague:
                             pdf_topic = _derive_topic_from_reply(recent_text, fallback_filename=recent_label)
 
@@ -783,6 +1020,12 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                     source_context=pdf_source_context,
                 )
                 if err_reply is None:
+                    _persist_assistant_output(
+                        cfg,
+                        user_uuid,
+                        event,
+                        reply_text=f"Generated PDF: {pdf_topic}",
+                    )
                     return
                 reply = err_reply
             else:
@@ -790,6 +1033,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                 if img_prompt is not None:
                     err_reply = _send_image_reply(token, event.chat_id, img_prompt, settings)
                     if err_reply is None:
+                        _persist_assistant_output(cfg, user_uuid, event, reply_text=f"Generated image: {img_prompt}")
                         return
                     reply = err_reply
                 else:
@@ -800,7 +1044,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                         "pyq", "quiz", "notes", "plan", "countdown", "target", "revision",
                         "search", "web",
                     }
-                    if event.reply_to_file_id and not event.reply_to_text and cmd not in skip_reply_media_cmds:
+                    if event.reply_to_file_id and not safe_reply_ctx and cmd not in skip_reply_media_cmds:
                         file_bytes = download_telegram_file(token, event.reply_to_file_id)
                         reply = inspect_homework_file(
                             file_bytes,
@@ -808,10 +1052,10 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                             event.text,
                             settings,
                             filename=event.reply_to_file_name,
-                            reply_context=event.reply_to_caption,
+                            reply_context=sanitize_untrusted_text(event.reply_to_caption, max_chars=2000),
                         )
-                    elif event.reply_to_text:
-                        reply = route_user_text(event.text, settings, reply_context=event.reply_to_text)
+                    elif safe_reply_ctx:
+                        reply = route_user_text(event.text, settings, reply_context=safe_reply_ctx)
                     else:
                         reply = route_user_text(event.text, settings)
                     if cmd in {"hi", "hello", "hey", "start", "menu", "help", "?"}:
@@ -830,17 +1074,22 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                     )
             else:
                 file_bytes = download_telegram_file(token, event.file_id)
+                safe_reply_ctx = sanitize_untrusted_text(event.reply_to_text, max_chars=4000)
                 if event.event_type == "audio":
                     replied_file_text = ""
-                    if not event.reply_to_text and event.reply_to_file_id:
+                    if not safe_reply_ctx and event.reply_to_file_id:
                         replied_bytes = download_telegram_file(token, event.reply_to_file_id)
-                        replied_file_text = extract_text_from_document_bytes(
-                            replied_bytes,
-                            event.reply_to_mime_type,
-                            event.reply_to_file_name,
-                        ) or event.reply_to_caption
+                        replied_file_text = sanitize_untrusted_text(
+                            extract_text_from_document_bytes(
+                                replied_bytes,
+                                event.reply_to_mime_type,
+                                event.reply_to_file_name,
+                            )
+                            or event.reply_to_caption,
+                            max_chars=12000,
+                        )
                     recent_label, recent_text = get_recent_chat_context(event.chat_id)
-                    effective_ctx = event.reply_to_text or replied_file_text or recent_text
+                    effective_ctx = safe_reply_ctx or replied_file_text or sanitize_untrusted_text(recent_text, max_chars=4000)
                     audio_res = understand_audio_with_intent(
                         file_bytes,
                         event.mime_type or "audio/ogg",
@@ -856,7 +1105,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                             or pdf_topic.lower() in _VAGUE_REPLY_TARGETS
                             or audio_res.uses_attached_context
                         )
-                        explicit_ctx = event.reply_to_text or replied_file_text
+                        explicit_ctx = safe_reply_ctx or replied_file_text
                         pdf_source_context = ""
                         if explicit_ctx:
                             pdf_source_context = explicit_ctx
@@ -868,7 +1117,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                         elif recent_text and (
                             is_vague or _has_keyword_overlap(pdf_topic, f"{recent_label}\n{recent_text}")
                         ):
-                            pdf_source_context = recent_text
+                            pdf_source_context = sanitize_untrusted_text(recent_text, max_chars=12000)
                             if not pdf_topic or pdf_topic.lower() in _VAGUE_REPLY_TARGETS:
                                 pdf_topic = _derive_topic_from_reply(recent_text, fallback_filename=recent_label)
 
@@ -880,11 +1129,13 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                             source_context=pdf_source_context,
                         )
                         if err_reply is None:
+                            _persist_assistant_output(cfg, user_uuid, event, reply_text=f"Generated PDF: {pdf_topic}")
                             return
                         reply = err_reply
                     elif audio_res.action == "image":
                         err_reply = _send_image_reply(token, event.chat_id, audio_res.target, settings)
                         if err_reply is None:
+                            _persist_assistant_output(cfg, user_uuid, event, reply_text=f"Generated image: {audio_res.target}")
                             return
                         reply = err_reply
                     elif audio_res.action == "search":
@@ -903,10 +1154,13 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                             reply,
                         )
                 else:
-                    extracted_doc_text = extract_text_from_document_bytes(
-                        file_bytes,
-                        event.mime_type or "",
-                        event.file_name,
+                    extracted_doc_text = sanitize_untrusted_text(
+                        extract_text_from_document_bytes(
+                            file_bytes,
+                            event.mime_type or "",
+                            event.file_name,
+                        ),
+                        max_chars=15000,
                     )
                     if extracted_doc_text:
                         remember_chat_context(
@@ -919,7 +1173,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                     cap_img = extract_image_prompt(event.caption) if cap_pdf is None else None
                     if cap_pdf is not None:
                         is_vague = cap_pdf == "" or cap_pdf.lower() in _VAGUE_REPLY_TARGETS
-                        source_ctx = extracted_doc_text or event.reply_to_text
+                        source_ctx = extracted_doc_text or safe_reply_ctx
                         if not source_ctx and event.event_type == "image":
                             source_ctx = inspect_homework_image(
                                 file_bytes,
@@ -940,17 +1194,19 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                             source_context=source_ctx,
                         )
                         if err_reply is None:
+                            _persist_assistant_output(cfg, user_uuid, event, reply_text=f"Generated PDF: {pdf_topic}")
                             return
                         reply = err_reply
                     elif cap_img is not None:
                         err_reply = _send_image_reply(token, event.chat_id, cap_img, settings)
                         if err_reply is None:
+                            _persist_assistant_output(cfg, user_uuid, event, reply_text=f"Generated image: {cap_img}")
                             return
                         reply = err_reply
                     elif (
                         event.event_type == "image"
                         and not event.file_name
-                        and not event.reply_to_text
+                        and not safe_reply_ctx
                         and (not event.mime_type or event.mime_type == "image/jpeg")
                     ):
                         reply = inspect_homework_image(file_bytes, "image/jpeg", event.caption, settings)
@@ -962,7 +1218,7 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
                             event.caption,
                             settings,
                             filename=event.file_name,
-                            reply_context=event.reply_to_text,
+                            reply_context=safe_reply_ctx,
                         )
                         if not extracted_doc_text:
                             remember_chat_context(
@@ -984,11 +1240,56 @@ def handle_telegram_event(event: TelegramEvent, bot_token: str | None = None) ->
             f"or use the web app: {settings.web_app_url}/ai-coach"
         )
 
+    _persist_assistant_output(cfg, user_uuid, event, reply_text=reply)
     send_telegram_message(token, event.chat_id, reply, reply_markup=reply_markup)
 
 
-def _resolve_callback(data: str, settings: CoachSettings) -> tuple[str, dict[str, Any] | None]:
+def _resolve_callback(
+    data: str,
+    settings: CoachSettings,
+    *,
+    user_uuid: uuid.UUID | None = None,
+    cfg: AppConfig | None = None,
+) -> tuple[str, dict[str, Any] | None]:
     """Map inline button callback_data to Study Coach responses."""
+    if data in {"fb:up", "fb:down"} or data.startswith("fb:cat:"):
+        if cfg and cfg.database_configured and user_uuid is not None:
+            try:
+                with get_db_session(cfg.database_url) as session:
+                    if data == "fb:up":
+                        record_student_feedback(session, user_id=user_uuid, feedback_type="thumbs_up", rating=5)
+                    elif data == "fb:down":
+                        record_student_feedback(session, user_id=user_uuid, feedback_type="thumbs_down", rating=2)
+                    else:
+                        cat = data.split("fb:cat:", 1)[1].strip()[:64]
+                        record_student_feedback(
+                            session,
+                            user_id=user_uuid,
+                            feedback_type="issue_report",
+                            rating=2,
+                            error_category=cat,
+                        )
+            except Exception:
+                logger.warning("Failed storing feedback callback.", exc_info=True)
+        if data == "fb:up":
+            return "Thank you! Glad this study material helped.", None
+        if data == "fb:down":
+            return (
+                "Thanks for letting me know. Tap what needs improvement:",
+                {
+                    "inline_keyboard": [
+                        [
+                            {"text": "Incorrect Answer", "callback_data": "fb:cat:incorrect_answer"},
+                            {"text": "Missing Diagram", "callback_data": "fb:cat:missing_diagram"},
+                        ],
+                        [
+                            {"text": "Formatting Issue", "callback_data": "fb:cat:poor_formatting"},
+                            {"text": "Unclear Explanation", "callback_data": "fb:cat:poor_explanation"},
+                        ],
+                    ]
+                },
+            )
+        return "Feedback logged for human review. Thank you for helping improve CBSE Study Coach!", None
     mapping = {
         "cmd:pyq": "/pyq",
         "cmd:quiz": "/quiz",

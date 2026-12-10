@@ -1,0 +1,43 @@
+"""Unified PDF content block models (facade over pdf_templates)."""
+
+from pdf_templates import (
+    BulletBlock,
+    ContentBlock,
+    DefinitionBlock,
+    DiagramBlock,
+    ExamTipBlock,
+    FormulaBlock,
+    GrammarRuleBlock,
+    LetterFormatBlock,
+    ParagraphBlock,
+    QABlock,
+    ReactionBlock,
+    RevisionBoxBlock,
+    StudyDocument,
+    StudySection,
+    SubheadingBlock,
+    TableBlock,
+    TimelineBlock,
+    WarningBlock,
+)
+
+__all__ = [
+    "BulletBlock",
+    "ContentBlock",
+    "DefinitionBlock",
+    "DiagramBlock",
+    "ExamTipBlock",
+    "FormulaBlock",
+    "GrammarRuleBlock",
+    "LetterFormatBlock",
+    "ParagraphBlock",
+    "QABlock",
+    "ReactionBlock",
+    "RevisionBoxBlock",
+    "StudyDocument",
+    "StudySection",
+    "SubheadingBlock",
+    "TableBlock",
+    "TimelineBlock",
+    "WarningBlock",
+]

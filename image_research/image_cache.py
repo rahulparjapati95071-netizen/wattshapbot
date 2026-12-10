@@ -11,7 +11,13 @@ from pathlib import Path
 import re
 from typing import Any
 
+from sqlalchemy import select
+
+from config import AppConfig
+from database.models import EducationalImage
+from database.session import get_db_session
 from image_research.types import ImageAsset
+from jobs.storage import get_storage_adapter
 
 logger = logging.getLogger("study_coach_bot.image_cache")
 
@@ -127,6 +133,38 @@ class ImageAssetCache:
         index = self._load_index()
         index[key] = record
         self._save_index(index)
+
+        # Persist metadata + content hash to PostgreSQL & StorageAdapter when configured
+        cfg = AppConfig.from_env()
+        if cfg.database_configured and asset.origin_type == "web_verified":
+            try:
+                digest = hashlib.sha256(asset.data_bytes).hexdigest()
+                storage = get_storage_adapter(cfg)
+                stored = storage.save_bytes(f"images/{key}.{ext}", asset.data_bytes, content_type=asset.mime_type)
+                with get_db_session(cfg.database_url) as session:
+                    existing = session.scalar(select(EducationalImage).where(EducationalImage.image_hash == digest))
+                    if existing is None:
+                        session.add(
+                            EducationalImage(
+                                topic=asset.concept[:256],
+                                chapter=asset.chapter[:128],
+                                subject=asset.subject[:64],
+                                source_provider=asset.source_name[:64],
+                                source_url=asset.original_url[:1024],
+                                source_page_url=asset.source_page_url[:1024],
+                                creator=asset.creator[:256],
+                                licence=asset.license_name[:128],
+                                licence_url=asset.license_url[:512],
+                                attribution=asset.attribution_text,
+                                local_storage_path=stored.storage_path[:512],
+                                image_hash=digest,
+                                resolution=f"{asset.width}x{asset.height}",
+                                relevance_score=float(asset.relevance_score),
+                                verification_status=asset.validation_status[:32],
+                            )
+                        )
+            except Exception:
+                logger.debug("Optional DB educational_images persistence skipped.", exc_info=True)
 
         return ImageAsset(
             **{

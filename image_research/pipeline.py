@@ -15,6 +15,7 @@ from image_research.chapter_detector import detect_subject_and_chapter
 from image_research.image_cache import ImageAssetCache
 from image_research.image_download import download_image_bytes
 from image_research.image_license import format_attribution_text, verify_image_license
+from image_research.image_ranker import GeminiVisionVerifier, VisionVerifier, rank_image_candidate
 from image_research.image_relevance import (
     RELEVANCE_ACCEPTABLE_THRESHOLD,
     RELEVANCE_GOOD_THRESHOLD,
@@ -22,6 +23,7 @@ from image_research.image_relevance import (
 )
 from image_research.image_search import search_educational_images
 from image_research.image_validation import validate_image_bytes
+from image_research.image_validator import compute_image_sha256, overlay_diagram_labels
 from image_research.types import ImageAsset, SearchCandidate, SubjectChapterInfo, VisualPlanItem
 from image_research.visual_planner import build_visual_content_plan
 from pdf_templates import (
@@ -51,45 +53,87 @@ def _bytes_to_data_uri(data: bytes, mime_type: str) -> str:
 def _build_generated_asset(
     plan_item: VisualPlanItem,
     chapter_info: SubjectChapterInfo,
+    *,
+    required_labels: tuple[str, ...] = (),
+    allow_ai_illustration: bool = False,
 ) -> ImageAsset | None:
-    """Try building an original procedural SVG/Matplotlib diagram for `plan_item`."""
+    """Try building an original procedural SVG/Matplotlib diagram (or labeled AI illustration) for `plan_item`."""
     key = plan_item.fallback_diagram_key or plan_item.concept
     rendered = render_diagram(
         diagram_key=key,
         title=plan_item.concept,
         caption=plan_item.caption or plan_item.concept,
-        labels=(),
+        labels=required_labels,
     )
-    if rendered is None:
-        return None
-    mime = "image/svg+xml" if rendered.is_svg else "image/png"
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    aid = hashlib.sha256(f"gen::{chapter_info.chapter}::{plan_item.concept}".encode("utf-8")).hexdigest()[:12]
-    return ImageAsset(
-        asset_id=f"gen_{aid}",
-        local_path="",
-        original_url="",
-        source_page_url="",
-        source_name="CBSE Class 10 AI Study Coach (Original Educational Illustration)",
-        title=plan_item.concept,
-        creator="CBSE Class 10 AI Study Coach Diagram Engine",
-        license_name="Original Generated Educational Diagram",
-        license_url="",
-        attribution_text="Original Educational Illustration (Generated for NCERT Study Notes)",
-        access_date=today,
-        mime_type=mime,
-        width=520,
-        height=int(round(520 / max(0.3, rendered.aspect_ratio))),
-        file_size=len(rendered.data),
-        subject=chapter_info.subject,
-        chapter=chapter_info.chapter,
-        concept=plan_item.concept,
-        relevance_score=95,
-        validation_status="generated",
-        origin_type="generated_diagram",
-        caption=rendered.caption or plan_item.caption or plan_item.concept,
-        data_bytes=rendered.data,
-    )
+    if rendered is not None:
+        mime = "image/svg+xml" if rendered.is_svg else "image/png"
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        aid = hashlib.sha256(f"gen::{chapter_info.chapter}::{plan_item.concept}".encode("utf-8")).hexdigest()[:12]
+        return ImageAsset(
+            asset_id=f"gen_{aid}",
+            local_path="",
+            original_url="",
+            source_page_url="",
+            source_name="CBSE Class 10 AI Study Coach (Original Educational Illustration)",
+            title=plan_item.concept,
+            creator="CBSE Class 10 AI Study Coach Diagram Engine",
+            license_name="Original Generated Educational Diagram",
+            license_url="",
+            attribution_text="Original Educational Illustration (Generated for NCERT Study Notes)",
+            access_date=today,
+            mime_type=mime,
+            width=520,
+            height=int(round(520 / max(0.3, rendered.aspect_ratio))),
+            file_size=len(rendered.data),
+            subject=chapter_info.subject,
+            chapter=chapter_info.chapter,
+            concept=plan_item.concept,
+            relevance_score=95,
+            validation_status="generated",
+            origin_type="generated_diagram",
+            caption=rendered.caption or plan_item.caption or plan_item.concept,
+            labels=tuple(required_labels),
+            data_bytes=rendered.data,
+        )
+
+    if allow_ai_illustration:
+        try:
+            from coach_client import CoachSettings, generate_study_image
+
+            raw_img, mime, engine = generate_study_image(plan_item.search_query or plan_item.concept, CoachSettings.from_env())
+            labeled = overlay_diagram_labels(raw_img, title=plan_item.concept, labels=required_labels)
+            out_mime = "image/png" if (required_labels and labeled != raw_img) else mime
+            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            aid = compute_image_sha256(labeled)[:12]
+            return ImageAsset(
+                asset_id=f"ai_{aid}",
+                local_path="",
+                original_url="",
+                source_page_url="",
+                source_name=f"CBSE Study Coach ({engine})",
+                title=plan_item.concept,
+                creator=engine,
+                license_name="Original Generated Educational Illustration",
+                license_url="",
+                attribution_text=f"AI Illustration ({engine}) with verified key labels",
+                access_date=today,
+                mime_type=out_mime,
+                width=800,
+                height=600,
+                file_size=len(labeled),
+                subject=chapter_info.subject,
+                chapter=chapter_info.chapter,
+                concept=plan_item.concept,
+                relevance_score=80,
+                validation_status="generated",
+                origin_type="generated_diagram",
+                caption=plan_item.caption or plan_item.concept,
+                labels=tuple(required_labels),
+                data_bytes=labeled,
+            )
+        except Exception:
+            logger.debug("AI illustration fallback skipped for '%s'", plan_item.concept, exc_info=True)
+    return None
 
 
 def research_visual_for_plan_item(
@@ -100,10 +144,18 @@ def research_visual_for_plan_item(
     cache: ImageAssetCache | None = None,
     search_fn: Callable[[str], list[SearchCandidate]] | None = None,
     download_fn: Callable[[str], tuple[bytes, str] | None] | None = None,
+    vision_verifier: VisionVerifier | None = None,
+    allow_ai_illustration: bool = False,
+    required_labels: tuple[str, ...] = (),
 ) -> ImageAsset | None:
-    """Resolve a single VisualPlanItem via cache, verified web search, or original diagram fallback."""
+    """Resolve a single VisualPlanItem via cache, verified web search, Vision AI check, or diagram fallback."""
     if plan_item.prefer_generated_diagram or not plan_item.allow_web_search or not enable_web_search:
-        gen_asset = _build_generated_asset(plan_item, chapter_info)
+        gen_asset = _build_generated_asset(
+            plan_item,
+            chapter_info,
+            required_labels=required_labels,
+            allow_ai_illustration=allow_ai_illustration,
+        )
         if gen_asset is not None:
             return gen_asset
         if not plan_item.allow_web_search or not enable_web_search:
@@ -116,9 +168,11 @@ def research_visual_for_plan_item(
 
     do_search = search_fn or (lambda q: search_educational_images(q, limit=6))
     do_download = download_fn or download_image_bytes
+    verifier = vision_verifier if vision_verifier is not None else GeminiVisionVerifier()
 
     candidates = do_search(plan_item.search_query)
     best_fallback_asset: ImageAsset | None = None
+    seen_hashes: set[str] = set()
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     for cand in candidates:
@@ -145,11 +199,29 @@ def research_visual_for_plan_item(
         if not val.ok:
             continue
 
-        final_score = score_image_relevance(cand, plan_item, chapter_info, validation=val)
-        if final_score < RELEVANCE_ACCEPTABLE_THRESHOLD:
+        img_hash = compute_image_sha256(val.normalized_bytes)
+        if img_hash in seen_hashes:
+            continue
+        seen_hashes.add(img_hash)
+
+        vis_res = verifier.verify(
+            val.normalized_bytes,
+            val.mime_type,
+            topic=plan_item.concept,
+            subject=chapter_info.subject,
+            required_labels=required_labels,
+        )
+        ok_rank, final_score, _reason = rank_image_candidate(
+            cand,
+            plan_item,
+            chapter_info,
+            val,
+            vision_result=vis_res,
+        )
+        if not ok_rank or final_score < RELEVANCE_ACCEPTABLE_THRESHOLD:
             continue
 
-        aid = hashlib.sha256(cand.original_url.encode("utf-8")).hexdigest()[:14]
+        aid = img_hash[:14]
         attr = format_attribution_text(
             source_name=cand.source_name,
             creator=cand.creator,
@@ -180,6 +252,7 @@ def research_visual_for_plan_item(
             validation_status="approved",
             origin_type="web_verified",
             caption=plan_item.caption or cand.title or plan_item.concept,
+            labels=tuple(required_labels),
             data_bytes=val.normalized_bytes,
         )
 
@@ -192,8 +265,13 @@ def research_visual_for_plan_item(
     if best_fallback_asset is not None:
         return active_cache.put(best_fallback_asset)
 
-    # Academic & technical fallback to original generated diagram
-    return _build_generated_asset(plan_item, chapter_info)
+    # Academic & technical fallback to original generated diagram (or labeled AI illustration)
+    return _build_generated_asset(
+        plan_item,
+        chapter_info,
+        required_labels=required_labels,
+        allow_ai_illustration=allow_ai_illustration,
+    )
 
 
 def _asset_to_diagram_block(asset: ImageAsset, plan_item: VisualPlanItem) -> DiagramBlock:
@@ -248,6 +326,8 @@ def enrich_study_document_with_visuals(
     cache: ImageAssetCache | None = None,
     search_fn: Callable[[str], list[SearchCandidate]] | None = None,
     download_fn: Callable[[str], tuple[bytes, str] | None] | None = None,
+    vision_verifier: VisionVerifier | None = None,
+    allow_ai_illustration: bool = False,
 ) -> tuple[StudyDocument, list[ImageAsset]]:
     """Plan, research, validate, and place educational images inline inside a StudyDocument."""
     if not doc.sections:
@@ -272,6 +352,8 @@ def enrich_study_document_with_visuals(
                 cache=cache,
                 search_fn=search_fn,
                 download_fn=download_fn,
+                vision_verifier=vision_verifier,
+                allow_ai_illustration=allow_ai_illustration,
             )
         except Exception as exc:
             logger.warning("Visual research skipped for '%s': %s", plan_item.concept, exc)
