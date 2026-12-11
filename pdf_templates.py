@@ -193,6 +193,7 @@ _SUBJECT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
             "math", "maths", "mathematics", "quadratic", "polynomial", "trigonometry",
             "triangle", "circle", "arithmetic progression", "coordinate", "probability",
             "statistics", "real number", "surface area", "volume", "linear equation", "formula sheet",
+            "गणित", "त्रिकोणमिति", "द्विघात", "बहुपद", "समांतर श्रेणी", "त्रिभुज", "वृत्त", "सांख्यिकी", "प्रायिकता",
         ),
     ),
     (
@@ -202,6 +203,8 @@ _SUBJECT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
             "reaction", "acid", "base", "salt", "metal", "carbon", "life process",
             "respiration", "heart", "electricity", "ohm", "magnetic", "light", "lens",
             "mirror", "prism", "heredity", "reproduction", "environment",
+            "विज्ञान", "भौतिक", "रसायन", "जीव विज्ञान", "प्रकाश संश्लेषण", "जैव प्रक्रम",
+            "विद्युत", "चुंबकीय", "अम्ल", "क्षार", "लवण", "आनुवंशिकता",
         ),
     ),
     (
@@ -210,8 +213,11 @@ _SUBJECT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
             "social", "sst", "history", "geography", "civics", "political science",
             "economics", "nationalism", "gandhi", "revolution", "industrialisation",
             "resource", "agriculture", "federalism", "democracy", "power sharing",
-            "money and credit", "globalisation", "भारत में राष्ट्रवाद", "राजनीतिक दल",
-            "संसाधन एवं विकास", "लोकतंत्र", "सत्ता की साझेदारी",
+            "money and credit", "globalisation", "इतिहास", "भूगोल", "नागरिक शास्त्र",
+            "अर्थशास्त्र", "भारत में राष्ट्रवाद", "यूरोप में राष्ट्रवाद", "राष्ट्रवाद",
+            "असहयोग", "सविनय अवज्ञा", "नमक यात्रा", "दांडी", "सत्याग्रह", "जलियाँवाला",
+            "जलियांवाला", "रॉलेट", "खिलाफत", "भारत माता", "मुद्रण संस्कृति",
+            "राजनीतिक दल", "संसाधन एवं विकास", "लोकतंत्र", "सत्ता की साझेदारी", "संघवाद", "वैश्वीकरण",
         ),
     ),
     (
@@ -255,20 +261,30 @@ _SUBJECT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
 
 def detect_subject(topic: str, content: str = "", explicit: str = "") -> str:
     """Detect CBSE Class 10 subject from explicit value, topic, or content."""
+    combined = f"{topic} {content[:700]}".lower()
     if explicit and explicit.strip():
         clean = explicit.strip()
         lowered = clean.lower()
         if lowered in {"math", "maths", "mathematics", "mathematics (standard)", "maths standard"}:
             return "Mathematics"
-        if lowered in {"sst", "social science", "social studies"}:
+        if lowered in {"sst", "social science", "social studies", "history", "geography", "political science", "civics", "economics"}:
             return "Social Science"
+        if lowered in {"physics", "chemistry", "biology"}:
+            return "Science"
         if lowered in {"it", "information technology", "it (402)"}:
             return "Information Technology"
         if lowered in {"ca", "computer applications", "computer"}:
             return "Computer Applications"
+        # If LLM set subject to the output language ("Hindi"/"English") for a History/Science/Maths chapter,
+        # prefer the actual academic subject detected from topic/content.
+        if lowered in {"hindi", "english"}:
+            for subject, keywords in _SUBJECT_KEYWORDS:
+                if subject in {"Hindi", "English", "Sanskrit"}:
+                    continue
+                if any(kw in combined for kw in keywords):
+                    return subject
         return clean
 
-    combined = f"{topic} {content[:700]}".lower()
     for subject, keywords in _SUBJECT_KEYWORDS:
         if any(kw in combined for kw in keywords):
             return subject
@@ -282,20 +298,23 @@ def detect_sub_discipline(subject: str, topic: str, content: str = "") -> str:
     """Detect optional subject sub-discipline (e.g., History/Geography/Civics/Economics or Physics/Chemistry/Biology)."""
     combined = f"{topic} {content[:600]}".lower()
     if subject == "Social Science":
-        if any(k in combined for k in ("history", "nationalism", "gandhi", "revolution", "print culture", "राष्ट्रवाद")):
+        if any(k in combined for k in (
+            "history", "nationalism", "gandhi", "revolution", "print culture",
+            "राष्ट्रवाद", "इतिहास", "असहयोग", "सविनय अवज्ञा", "नमक यात्रा", "सत्याग्रह", "जलियाँवाला", "जलियांवाला", "गांधी", "मुद्रण",
+        )):
             return "History"
-        if any(k in combined for k in ("geography", "resource", "agriculture", "mineral", "manufacturing", "संसाधन")):
+        if any(k in combined for k in ("geography", "resource", "agriculture", "mineral", "manufacturing", "भूगोल", "संसाधन", "कृषि", "खनिज")):
             return "Geography"
-        if any(k in combined for k in ("civics", "political", "federalism", "power sharing", "democracy", "राजनीतिक", "सत्ता")):
+        if any(k in combined for k in ("civics", "political", "federalism", "power sharing", "democracy", "नागरिक शास्त्र", "राजनीतिक", "सत्ता", "संघवाद", "लोकतंत्र")):
             return "Political Science"
-        if any(k in combined for k in ("economics", "development", "money", "credit", "globalisation", "sectors")):
+        if any(k in combined for k in ("economics", "development", "money", "credit", "globalisation", "sectors", "अर्थशास्त्र", "विकास", "मुद्रा", "वैश्वीकरण")):
             return "Economics"
     elif subject == "Science":
-        if any(k in combined for k in ("physics", "ohm", "light", "mirror", "lens", "electricity", "magnetic", "prism")):
+        if any(k in combined for k in ("physics", "ohm", "light", "mirror", "lens", "electricity", "magnetic", "prism", "भौतिक", "प्रकाश", "विद्युत")):
             return "Physics"
-        if any(k in combined for k in ("chemistry", "reaction", "acid", "base", "salt", "metal", "carbon", "nahco", "co2")):
+        if any(k in combined for k in ("chemistry", "reaction", "acid", "base", "salt", "metal", "carbon", "nahco", "co2", "रसायन", "अम्ल", "क्षार")):
             return "Chemistry"
-        if any(k in combined for k in ("biology", "photosynthesis", "heart", "respiration", "life process", "heredity", "reproduction")):
+        if any(k in combined for k in ("biology", "photosynthesis", "heart", "respiration", "life process", "heredity", "reproduction", "जीव विज्ञान", "जैव प्रक्रम")):
             return "Biology"
     return ""
 

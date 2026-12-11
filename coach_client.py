@@ -215,7 +215,7 @@ def _call_gemini(
     return ""
 
 
-def _call_nvidia(prompt: str, api_key: str) -> str:
+def _call_nvidia(prompt: str, api_key: str, *, max_tokens: int = 4096) -> str:
     """Call NVIDIA NIM chat completions as a free LLM fallback."""
     headers = {
         "Content-Type": "application/json",
@@ -229,7 +229,7 @@ def _call_nvidia(prompt: str, api_key: str) -> str:
                 "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
                 "messages": [{"role": "user", "content": prompt}],
                 "temperature": 0.3,
-                "max_tokens": 2048,
+                "max_tokens": max_tokens,
             },
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
@@ -430,16 +430,16 @@ def generate_study_pdf(
     )
 
     structured_prompt = (
-        f"Create a concise, complete, publication-quality CBSE Class 10 (2026-27 NCERT syllabus) "
+        f"Create a comprehensive, deeply detailed, publication-quality CBSE Class 10 (2026-27 NCERT syllabus) "
         f"{doc_type_hint} on '{clean_topic}' (Subject: {subject_hint}).\n"
         f"{context_block}"
-        "Return ONLY valid JSON matching this schema (no markdown fences, no chat greetings, keep fields concise so JSON completes without truncation):\n"
+        "Return ONLY valid JSON matching this schema (no markdown fences, no chat greetings; ensure valid complete JSON without truncation):\n"
         "{\n"
-        '  "title": "Clean Formal Title (e.g. CBSE Class 10 Mathematics - Complete Formula Sheet)",\n'
+        '  "title": "Clean Formal Title (e.g. CBSE Class 10 History - Nationalism in India (Chapter 2))",\n'
         '  "subject": "Mathematics | Science | Social Science | English | Hindi | Information Technology | Artificial Intelligence | Computer Applications | Sanskrit",\n'
         '  "sub_discipline": "Optional e.g. Physics | Chemistry | Biology | History | Geography | Political Science | Economics",\n'
         '  "document_type": "Formula Sheet | Study Notes | Revision Notes | Question Bank",\n'
-        '  "overview": "1-2 crisp academic overview sentences.",\n'
+        '  "overview": "2-3 crisp academic overview sentences summarizing chapter scope and Board weightage.",\n'
         '  "sections": [\n'
         "    {\n"
         '      "heading": "1. Section Title",\n'
@@ -463,13 +463,15 @@ def generate_study_pdf(
         "  ]\n"
         "}\n"
         "Strict rules:\n"
+        "- Depth & Completeness: Cover the ENTIRE NCERT chapter thoroughly in 5-7 structured sections (never a brief 2-3 section summary). Include rich multi-point explanations, causes/effects/mechanisms, 3-5 key 'definition' cards, structured comparison 'table' or 'timeline' blocks, 1-2 'warning'/'exam_tip' boxes, and 3-5 solved Board 'qa' blocks (2M/3M/5M marking points).\n"
+        "- Subject & Language: Always set 'subject' to the academic CBSE subject (e.g., 'Social Science' for History/Geography/Civics/Economics; 'Science' for Physics/Chemistry/Biology) — NEVER set 'subject' to 'Hindi' or 'English' merely because the explanation language is Hindi/English. If the student asked in Hindi or requested Hindi medium, write headings, prose, bullets, and Q&As in pure Devanagari Hindi while keeping 'subject' and 'sub_discipline' in English.\n"
         "- In 'latex' fields, put ONLY pure math expressions (NO English prose like 'To find roots'); put labels in 'name'.\n"
         "- Never use \\left, \\right, or HTML tags like <br>. Always double-escape LaTeX backslashes in JSON.\n"
         "- Mathematics: cover key NCERT concepts with 'formula' blocks (use \\frac, \\sqrt, \\pm, ^2, subscripts), a trig/stats/mensuration 'table', and solved 'qa' examples with 'steps'.\n"
         "- Science: use 'definition', 'reaction', 'formula', 'diagram' (use digestive_system, respiratory_system, human_heart, excretory_system, nephron, photosynthesis, ohms_law, concave_mirror, electrolysis_water, ph_scale when relevant), 'bullets', and 'qa' blocks. Follow Class 10 NCERT strictly: distinguish maintenance life processes (Nutrition, Respiration, Transportation, Excretion) from growth/reproduction, and describe aerobic vs anaerobic respiration via the 3-carbon pyruvate pathway and large vs small energy release (never invent '38 ATP' for Class 10).\n"
-        "- Social Science: structure History/Geography/Civics/Economics with 'timeline' (key dates & significance), comparison 'table' (e.g. Unification architects, soil types), 'diagram' (marianne_germania, europe_unification, power_sharing, economic_sectors when relevant), 'definition' cards, and 'qa' blocks formatted as numbered marking points for 3M/5M questions.\n"
-        "- English/Hindi: use 'grammar', 'letter' (for writing tasks), 'bullets', 'table', and 'qa' blocks (use proper Devanagari Unicode for Hindi).\n"
-        "Keep every equation mathematically accurate and JSON compact."
+        "- Social Science: structure History/Geography/Civics/Economics with thorough NCERT sub-topics, 'timeline' (exact dates & significance), comparison 'table' (e.g. Non-Cooperation vs Civil Disobedience, Unification architects, soil types), 'diagram' (marianne_germania, europe_unification, power_sharing, economic_sectors when relevant), 'definition' cards, and 'qa' blocks formatted as numbered marking points for 3M/5M questions. For 'Nationalism in India' (भारत में राष्ट्रवाद), cover all 4 NCERT themes: First World War/Khilafat/Non-Cooperation, Differing Strands within the Movement (towns, Awadh peasants, Gudem Hills, Assam plantation workers), Civil Disobedience & Dandi Salt March + limits/Poona Pact, and Sense of Collective Belonging (crediting Abanindranath Tagore / अवनींद्रनाथ टैगोर for the 1905 Bharat Mata painting).\n"
+        "- English/Hindi literature or grammar: use 'grammar', 'letter' (for writing tasks), 'bullets', 'table', and 'qa' blocks (use proper Devanagari Unicode for Hindi).\n"
+        "Keep every fact, date, and equation NCERT-accurate."
     )
 
     raw_doc = ""
@@ -482,13 +484,13 @@ def generate_study_pdf(
             logger.warning("Structured JSON Gemini PDF call failed; trying next provider.", exc_info=True)
 
     if not raw_doc and settings.nvidia_api_key:
-        raw_doc = _call_nvidia(structured_prompt, settings.nvidia_api_key)
+        raw_doc = _call_nvidia(structured_prompt, settings.nvidia_api_key, max_tokens=6144)
 
     if not raw_doc:
         fallback_prompt = (
-            f"Create formal, complete CBSE Class 10 study material on '{clean_topic}' "
-            "with clear headings, formulas, tables, solved examples, and an Examiner Tip. "
-            "Do not include chat greetings."
+            f"Create formal, comprehensive, deeply detailed CBSE Class 10 study material on '{clean_topic}' "
+            "covering all major NCERT sections with clear headings, key terms, dates/formulas, comparison tables, "
+            "3M/5M solved board examples, and an Examiner Tip. Do not include chat greetings."
         )
         raw_doc = (
             ask_study_coach_api(fallback_prompt, settings, reply_context=source_context)

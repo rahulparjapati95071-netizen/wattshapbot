@@ -44,8 +44,19 @@ _CHAPTER_CATALOG: list[tuple[str, str, str, tuple[str, ...]]] = [
     ("Science", "Physics", "Magnetic Effects of Electric Current", ("magnetic", "electromagnet", "solenoid", "fleming", "magnetic field", "right-hand thumb", "domestic electric circuit", "fuse")),
 
     # Social Science - History
-    ("Social Science", "History", "The Rise of Nationalism in Europe", ("nationalism in europe", "french revolution", "napoleon", "treaty of vienna", "unification of germany", "unification of italy", "bismarck", "mazzini", "garibaldi", "cavour", "marianne", "germania", "balkan")),
-    ("Social Science", "History", "Nationalism in India", ("nationalism in india", "non-cooperation", "civil disobedience", "dandi", "salt march", "jallianwala", "rowlatt", "khilafat", "gandhi", "poona pact", "simon commission", "bharat mata")),
+    ("Social Science", "History", "The Rise of Nationalism in Europe", (
+        "nationalism in europe", "history chapter 1", "history ch 1", "यूरोप में राष्ट्रवाद",
+        "french revolution", "फ्रांसीसी क्रांति", "napoleon", "treaty of vienna",
+        "unification of germany", "unification of italy", "जर्मनी का एकीकरण", "इटली का एकीकरण",
+        "bismarck", "बिस्मार्क", "mazzini", "मेत्सिनी", "garibaldi", "cavour", "marianne", "germania", "balkan",
+    )),
+    ("Social Science", "History", "Nationalism in India", (
+        "nationalism in india", "history chapter 2", "history ch 2", "भारत में राष्ट्रवाद",
+        "non-cooperation", "असहयोग", "civil disobedience", "सविनय अवज्ञा",
+        "dandi", "दांडी", "salt march", "नमक यात्रा", "jallianwala", "जलियाँवाला", "जलियांवाला",
+        "rowlatt", "रॉलेट", "khilafat", "खिलाफत", "gandhi", "गांधी", "चंपारण",
+        "poona pact", "पूना पैक्ट", "simon commission", "साइमन कमीशन", "bharat mata", "भारत माता", "सत्याग्रह", "स्वराज",
+    )),
     ("Social Science", "History", "The Making of a Global World", ("making of a global world", "silk route", "bretton woods", "corn laws", "indentured labour")),
     ("Social Science", "History", "The Age of Industrialisation", ("age of industrialisation", "industrialisation", "proto-industrialisation", "spinning jenny", "steam engine")),
     ("Social Science", "History", "Print Culture and the Modern World", ("print culture", "gutenberg", "printing press", "vernacular press")),
@@ -141,7 +152,9 @@ def detect_subject_and_chapter(
             best_hits = hits
             best_chapter = cat_chap
             best_sub = best_sub or cat_sub
-            if subject in ("CBSE Class 10", ""):
+            if subject in ("CBSE Class 10", "") or (
+                subject in ("Hindi", "English") and cat_subj not in ("Hindi", "English") and hits >= 2
+            ):
                 best_subj = cat_subj
 
     if not best_chapter:

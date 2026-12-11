@@ -491,15 +491,37 @@ _CHAPTER_VISUAL_PLANS: dict[str, list[VisualPlanItem]] = {
     ],
     "Nationalism in India": [
         VisualPlanItem(
-            concept="Dandi Salt March (1930) Historical Photograph",
+            concept="Jallianwala Bagh & Non-Cooperation Movement (1919–1922)",
+            image_type="photograph",
+            search_query="Jallianwala Bagh Amritsar 1919",
+            preferred_sources=("Wikimedia Commons",),
+            placement_hint="rowlatt act jallianwala bagh non cooperation khilafat champaran first world war रॉलेट जलियांवाला जलियाँवाला असहयोग खिलाफत चंपारण प्रथम विश्व युद्ध",
+            caption="Jallianwala Bagh memorial site in Amritsar — turning point after the 13 April 1919 massacre that intensified the Non-Cooperation Movement.",
+            importance="essential",
+            fallback_diagram_key="",
+            keywords=("jallianwala", "rowlatt", "non-cooperation", "khilafat", "amritsar", "रॉलेट", "जलियांवाला", "जलियाँवाला", "असहयोग", "खिलाफत", "चंपारण"),
+        ),
+        VisualPlanItem(
+            concept="Dandi Salt March (1930) & Civil Disobedience",
             image_type="photograph",
             search_query="Mahatma Gandhi Salt March Dandi 1930",
             preferred_sources=("Wikimedia Commons",),
-            placement_hint="civil disobedience dandi salt march gandhi non-cooperation",
-            caption="Archival historical photograph from the 1930 Salt March led by Mahatma Gandhi.",
+            placement_hint="civil disobedience dandi salt march gandhi irwin poona pact सविनय अवज्ञा नमक यात्रा दांडी गांधी इरविन",
+            caption="Archival historical photograph from the 1930 Dandi Salt March led by Mahatma Gandhi during the Civil Disobedience Movement.",
             importance="essential",
             fallback_diagram_key="",
-            keywords=("gandhi", "salt", "dandi", "march", "1930"),
+            keywords=("gandhi", "salt", "dandi", "march", "1930", "civil", "disobedience", "नमक", "दांडी", "सविनय", "अवज्ञा", "गांधी"),
+        ),
+        VisualPlanItem(
+            concept="Bharat Mata (1905) & Sense of Collective Belonging",
+            image_type="illustration",
+            search_query="Bharat Mata Abanindranath Tagore painting 1905",
+            preferred_sources=("Wikimedia Commons",),
+            placement_hint="collective belonging cultural processes bharat mata abanindranath tagore swaraj flag vande mataram सामूहिक पहचान सांस्कृतिक प्रतीक भारत माता वंदे मातरम झंडा तिरंगा स्वदेशी",
+            caption="Abanindranath Tagore's 1905 painting of Bharat Mata — iconic cultural symbol of India's anti-colonial nationalism.",
+            importance="essential",
+            fallback_diagram_key="",
+            keywords=("bharat", "mata", "tagore", "cultural", "collective", "flag", "भारत माता", "सामूहिक", "सांस्कृतिक", "प्रतीक", "झंडा", "तिरंगा", "वंदे"),
         ),
     ],
 
@@ -733,7 +755,9 @@ def build_visual_content_plan(
     # 3. Dynamic subject-adaptive fallback plan when chapter wasn't in static catalog
     if not candidates and doc.sections:
         first_sec = doc.sections[0]
-        if info.subject in ("English", "Hindi"):
+        non_lit_disciplines = {"history", "geography", "political science", "economics", "physics", "chemistry", "biology"}
+        is_lang_only = info.subject in ("English", "Hindi") and (info.sub_discipline or "").strip().lower() not in non_lit_disciplines
+        if is_lang_only:
             # Only add a meaningful literary/thematic diagram if chapter is a story/poem
             if info.sub_discipline and "grammar" not in info.sub_discipline.lower():
                 candidates.append(
