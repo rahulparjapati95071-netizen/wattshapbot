@@ -456,6 +456,17 @@ _CHAPTER_VISUAL_PLANS: dict[str, list[VisualPlanItem]] = {
     # --- SOCIAL SCIENCE: HISTORY ---
     "The Rise of Nationalism in Europe": [
         VisualPlanItem(
+            concept="Frédéric Sorrieu's 1848 Vision of Democratic Republics",
+            image_type="illustration",
+            search_query="Sorrieu Democratic Social Republics 1848",
+            preferred_sources=("Wikimedia Commons",),
+            placement_hint="background causes french revolution idea of the nation sorrieu",
+            caption="Frédéric Sorrieu's 1848 print 'The Dream of Worldwide Democratic and Social Republics' showing peoples of Europe and America marching toward liberty.",
+            importance="essential",
+            fallback_diagram_key="",
+            keywords=("sorrieu", "french", "revolution", "background", "nation"),
+        ),
+        VisualPlanItem(
             concept="Germania / Marianne Allegories & French Revolution Art",
             image_type="illustration",
             search_query="Germania Philipp Veit painting 1848",
@@ -596,6 +607,21 @@ _CHAPTER_VISUAL_PLANS: dict[str, list[VisualPlanItem]] = {
 }
 
 
+def _block_searchable_text(b: object) -> str:
+    parts: list[str] = []
+    for attr in ("text", "title", "term", "definition", "name", "question", "answer", "caption"):
+        val = getattr(b, attr, None)
+        if val:
+            parts.append(str(val))
+    items = getattr(b, "items", None)
+    if isinstance(items, (list, tuple)):
+        parts.extend(str(x) for x in items[:8])
+    events = getattr(b, "events", None)
+    if isinstance(events, (list, tuple)):
+        parts.extend(" ".join(str(v) for v in ev) for ev in events[:8])
+    return " ".join(parts)
+
+
 def _match_section_index(item: VisualPlanItem, sections: list[StudySection]) -> tuple[int, int]:
     """Return (section_index, match_score) best suited for placing `item`."""
     if not sections:
@@ -612,12 +638,9 @@ def _match_section_index(item: VisualPlanItem, sections: list[StudySection]) -> 
     best_score = 0
     for idx, sec in enumerate(sections):
         sec_low = sec.heading.lower()
-        if any(skip in sec_low for skip in ("revision summary", "quick revision", "references", "board exam tip")):
+        if any(skip in sec_low for skip in ("revision summary", "quick revision", "references", "board exam tip", "examiner tip")):
             continue
-        block_preview = " ".join(
-            str(getattr(b, "text", "") or getattr(b, "title", "") or getattr(b, "term", "") or getattr(b, "name", "") or "")
-            for b in sec.blocks[:6]
-        ).lower()
+        block_preview = " ".join(_block_searchable_text(b) for b in sec.blocks[:8]).lower()
         haystack = f"{sec_low} {block_preview}"
         if target_words and not any(w in haystack for w in target_words):
             continue
@@ -646,28 +669,54 @@ def build_visual_content_plan(
 
     candidates: list[VisualPlanItem] = []
 
+    curated = _CHAPTER_VISUAL_PLANS.get(info.chapter, [])
+    curated_by_fallback = {item.fallback_diagram_key: item for item in curated if item.fallback_diagram_key}
+
     # 1. Existing DiagramBlocks inside the document that lack raster/verified images
     for idx, sec in enumerate(doc.sections):
         for blk in sec.blocks:
             if isinstance(blk, DiagramBlock) and not blk.image_data_uri:
-                candidates.append(
-                    VisualPlanItem(
-                        concept=blk.title,
-                        image_type="diagram",
-                        search_query=f"{blk.title} {info.subject} educational diagram".strip(),
-                        preferred_sources=("Wikimedia Commons",),
-                        placement_hint=sec.heading,
-                        caption=blk.caption or blk.title,
-                        importance="essential",
-                        fallback_diagram_key=blk.diagram_key or blk.title,
-                        allow_web_search=(info.subject != "Mathematics"),
-                        prefer_generated_diagram=(info.subject == "Mathematics"),
-                        keywords=tuple(re.findall(r"[a-zA-Z]{3,}", blk.title.lower())[:5]),
+                matched_curated = curated_by_fallback.get(blk.diagram_key or "")
+                if matched_curated is not None:
+                    candidates.append(
+                        VisualPlanItem(
+                            concept=matched_curated.concept,
+                            image_type=matched_curated.image_type,
+                            search_query=matched_curated.search_query,
+                            preferred_sources=matched_curated.preferred_sources,
+                            placement_hint=sec.heading or matched_curated.placement_hint,
+                            caption=blk.caption or matched_curated.caption or blk.title,
+                            importance=matched_curated.importance,
+                            fallback_diagram_key=matched_curated.fallback_diagram_key,
+                            allow_web_search=matched_curated.allow_web_search,
+                            prefer_generated_diagram=matched_curated.prefer_generated_diagram,
+                            keywords=matched_curated.keywords,
+                        )
                     )
-                )
+                else:
+                    clean_words = [
+                        w
+                        for w in re.findall(r"[a-zA-Z0-9]+", blk.title)
+                        if w.lower() not in {"schematic", "diagram", "visualising", "visualizing", "key", "vs"}
+                    ][:6]
+                    query_str = " ".join(clean_words) or blk.title
+                    candidates.append(
+                        VisualPlanItem(
+                            concept=blk.title,
+                            image_type="diagram",
+                            search_query=f"{query_str} {info.subject}".strip(),
+                            preferred_sources=("Wikimedia Commons",),
+                            placement_hint=sec.heading,
+                            caption=blk.caption or blk.title,
+                            importance="essential",
+                            fallback_diagram_key=blk.diagram_key or blk.title,
+                            allow_web_search=(info.subject != "Mathematics"),
+                            prefer_generated_diagram=(info.subject == "Mathematics"),
+                            keywords=tuple(re.findall(r"[a-zA-Z]{3,}", blk.title.lower())[:5]),
+                        )
+                    )
 
     # 2. Chapter-specific curated educational visual plan
-    curated = _CHAPTER_VISUAL_PLANS.get(info.chapter, [])
     seen_concepts = {c.concept.lower() for c in candidates}
     seen_fallbacks = {c.fallback_diagram_key for c in candidates if c.fallback_diagram_key}
 
@@ -736,14 +785,38 @@ def build_visual_content_plan(
                 )
             )
 
-    # Map each planned item to its matching section index; avoid placing unrelated visuals
-    # into an arbitrary section when other visuals matched specific sections.
+    # Map each planned item to its matching section index; keep essential/curated chapter visuals
+    # even when fallback prose omits a specific keyword so key diagrams are never dropped.
+    content_sec_indices = [
+        i
+        for i, s in enumerate(doc.sections)
+        if not any(
+            skip in s.heading.lower()
+            for skip in ("revision summary", "quick revision", "references", "board exam tip", "examiner tip", "conclusion")
+        )
+    ] or [0]
+
     scored_items: list[tuple[int, int, VisualPlanItem]] = []
-    for item in candidates:
+    for pos, item in enumerate(candidates):
         sec_idx, score = _match_section_index(item, doc.sections)
+        if score == 0:
+            sec_idx = content_sec_indices[min(pos, len(content_sec_indices) - 1)]
         scored_items.append((sec_idx, score, item))
 
     matched = [(sec_idx, item) for sec_idx, score, item in scored_items if score > 0]
-    if matched:
+    if len(matched) >= 2:
         return matched[:max_items]
+    # Include matched items plus essential/curated chapter items up to max_items
+    selected: list[tuple[int, VisualPlanItem]] = list(matched)
+    selected_concepts = {item.concept.lower() for _, item in selected}
+    for sec_idx, score, item in scored_items:
+        if item.concept.lower() in selected_concepts:
+            continue
+        if score > 0 or item.importance == "essential" or item in curated:
+            selected.append((sec_idx, item))
+            selected_concepts.add(item.concept.lower())
+        if len(selected) >= max_items:
+            break
+    if selected:
+        return selected[:max_items]
     return [(sec_idx, item) for sec_idx, _score, item in scored_items[:min(2, max_items)]]

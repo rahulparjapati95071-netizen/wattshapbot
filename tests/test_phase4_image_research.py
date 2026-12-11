@@ -168,3 +168,60 @@ def test_vision_ai_rejects_off_topic_image_and_integrates_verified_image_inline_
     assert labeled_png != _HEART_BYTES and len(labeled_png) > len(_HEART_BYTES)
 
     reset_engine()
+
+
+def test_history_diagram_block_uses_curated_query_and_bullet_matching(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    from pdf_templates import BulletBlock
+
+    doc = StudyDocument(
+        title="CBSE Class 10 History - The Rise of Nationalism in Europe",
+        subject="Social Science",
+        sub_discipline="History",
+        document_type="Study Notes",
+        sections=[
+            StudySection("1. French Revolution", [BulletBlock(["1789 French Revolution sparked Europe."])]),
+            StudySection(
+                "2. Visualising the Nation",
+                [
+                    ParagraphBlock("Marianne and Germania personified nations."),
+                    DiagramBlock(title="Visualising the Nation: Marianne (France) vs Germania (Germany)", diagram_key="marianne_germania"),
+                ],
+            ),
+            StudySection("3. Unification of Germany and Italy", [BulletBlock(["Bismarck led German unification in 1871; Cavour unified Italy."])]),
+        ],
+    )
+
+    seen_queries: list[str] = []
+
+    def _fake_search(q: str):
+        seen_queries.append(q)
+        return [
+            SearchCandidate(
+                provider="wikimedia_commons",
+                original_url="https://commons.wikimedia.org/history_visual.png",
+                source_page_url="https://commons.wikimedia.org/wiki/File:History_Visual.png",
+                source_name="Wikimedia Commons",
+                title=f"{q} Germania Unification Sorrieu",
+                creator="Public Archive",
+                license_name="Public domain",
+                width=800,
+                height=600,
+            )
+        ]
+
+    enriched, assets = enrich_study_document_with_visuals(
+        doc,
+        topic="The Rise of Nationalism in Europe",
+        enable_web_search=True,
+        cache=ImageAssetCache(cache_dir=tmp_path / "hist_cache"),
+        search_fn=_fake_search,
+        download_fn=lambda _u: (_HEART_BYTES, "image/png"),
+        vision_verifier=_FakeVisionVerifier(),
+    )
+    assert len(assets) == 3
+    assert all(a.origin_type == "web_verified" for a in assets)
+    assert any("Philipp Veit" in q for q in seen_queries)
+    assert any("German Empire 1871" in q for q in seen_queries)
+    assert any("Sorrieu" in q for q in seen_queries)
+    assert any("Image Sources and References" in s.heading for s in enriched.sections)

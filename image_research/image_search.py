@@ -208,16 +208,32 @@ def search_bing_images(query: str, *, limit: int = 5) -> list[SearchCandidate]:
     return results
 
 
+def _simplify_query(query: str) -> str:
+    stop = {"educational", "diagram", "schematic", "illustration", "the", "and", "of", "in", "for", "with", "vs"}
+    words = [w for w in re.findall(r"[a-zA-Z0-9]+", query or "") if w.lower() not in stop]
+    return " ".join(words[:5]).strip()
+
+
 def search_educational_images(query: str, *, limit: int = 6) -> list[SearchCandidate]:
     """Search configured educational image providers and deduplicate candidate URLs."""
     candidates: list[SearchCandidate] = []
     seen_urls: set[str] = set()
 
-    for provider_fn in (search_wikimedia_commons, search_openverse, search_bing_images):
-        if len(candidates) >= limit * 2:
+    queries_to_try = [query.strip()]
+    simplified = _simplify_query(query)
+    if simplified and simplified.lower() != query.strip().lower():
+        queries_to_try.append(simplified)
+
+    for q_idx, active_q in enumerate(queries_to_try):
+        if not active_q:
+            continue
+        for provider_fn in (search_wikimedia_commons, search_openverse, search_bing_images):
+            if len(candidates) >= limit:
+                break
+            for cand in provider_fn(active_q, limit=limit):
+                if cand.original_url and cand.original_url not in seen_urls:
+                    seen_urls.add(cand.original_url)
+                    candidates.append(cand)
+        if candidates or q_idx > 0:
             break
-        for cand in provider_fn(query, limit=limit):
-            if cand.original_url and cand.original_url not in seen_urls:
-                seen_urls.add(cand.original_url)
-                candidates.append(cand)
     return candidates

@@ -42,7 +42,7 @@ from pdf_templates import (
 
 logger = logging.getLogger("study_coach_bot.visual_pipeline")
 
-DEFAULT_RESEARCH_TIME_BUDGET_SECONDS = 16.0
+DEFAULT_RESEARCH_TIME_BUDGET_SECONDS = 45.0
 
 
 def _bytes_to_data_uri(data: bytes, mime_type: str) -> str:
@@ -149,6 +149,12 @@ def research_visual_for_plan_item(
     required_labels: tuple[str, ...] = (),
 ) -> ImageAsset | None:
     """Resolve a single VisualPlanItem via cache, verified web search, Vision AI check, or diagram fallback."""
+    active_cache = cache or ImageAssetCache()
+    if plan_item.allow_web_search and not plan_item.prefer_generated_diagram:
+        cached = active_cache.get(chapter_info.subject, chapter_info.chapter, plan_item.concept)
+        if cached is not None:
+            return cached
+
     if plan_item.prefer_generated_diagram or not plan_item.allow_web_search or not enable_web_search:
         gen_asset = _build_generated_asset(
             plan_item,
@@ -161,28 +167,28 @@ def research_visual_for_plan_item(
         if not plan_item.allow_web_search or not enable_web_search:
             return None
 
-    active_cache = cache or ImageAssetCache()
-    cached = active_cache.get(chapter_info.subject, chapter_info.chapter, plan_item.concept)
-    if cached is not None:
-        return cached
-
     do_search = search_fn or (lambda q: search_educational_images(q, limit=6))
     do_download = download_fn or download_image_bytes
     verifier = vision_verifier if vision_verifier is not None else GeminiVisionVerifier()
 
     candidates = do_search(plan_item.search_query)
-    best_fallback_asset: ImageAsset | None = None
-    seen_hashes: set[str] = set()
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-
+    scored_candidates: list[tuple[int, SearchCandidate]] = []
     for cand in candidates:
         lic = verify_image_license(cand.license_name, cand.license_url, cand.usage_terms)
         if not lic.allowed:
             continue
-
         pre_score = score_image_relevance(cand, plan_item, chapter_info, validation=None)
         if pre_score < 45:
             continue
+        scored_candidates.append((pre_score, cand))
+
+    scored_candidates.sort(key=lambda item: item[0], reverse=True)
+    best_fallback_asset: ImageAsset | None = None
+    seen_hashes: set[str] = set()
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    for _pre_score, cand in scored_candidates[:3]:
+        lic = verify_image_license(cand.license_name, cand.license_url, cand.usage_terms)
 
         dl = do_download(cand.original_url)
         if dl is None:
@@ -306,12 +312,14 @@ def _find_matching_diagram_idx(blocks: list[ContentBlock], plan_item: VisualPlan
 
 
 def _insert_block_near_explanation(blocks: list[ContentBlock], new_block: DiagramBlock) -> list[ContentBlock]:
-    """Place a DiagramBlock immediately after the first explanatory block in a section."""
+    """Place a DiagramBlock after the first explanatory block (and after any prior inserted DiagramBlock)."""
     out = list(blocks)
     insert_at = len(out)
     for idx, blk in enumerate(out):
         if isinstance(blk, (ParagraphBlock, DefinitionBlock, FormulaBlock, ReactionBlock, TimelineBlock, BulletBlock)):
             insert_at = idx + 1
+            while insert_at < len(out) and isinstance(out[insert_at], DiagramBlock):
+                insert_at += 1
             break
     out.insert(insert_at, new_block)
     return out
