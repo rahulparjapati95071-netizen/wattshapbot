@@ -644,6 +644,30 @@ def _block_searchable_text(b: object) -> str:
     return " ".join(parts)
 
 
+_NON_VISUAL_SECTION_TOKENS = (
+    "learning objectives",
+    "syllabus checklist",
+    "key definitions",
+    "key formulas",
+    "important dates",
+    "comparison & reference",
+    "ncert key facts",
+    "practice questions",
+    "exam tips",
+    "revision summary",
+    "quick revision",
+    "references",
+    "board exam tip",
+    "examiner tip",
+    "conclusion",
+)
+
+
+def _is_non_visual_section(heading: str) -> bool:
+    low = (heading or "").lower()
+    return any(tok in low for tok in _NON_VISUAL_SECTION_TOKENS)
+
+
 def _match_section_index(item: VisualPlanItem, sections: list[StudySection]) -> tuple[int, int]:
     """Return (section_index, match_score) best suited for placing `item`."""
     if not sections:
@@ -656,10 +680,13 @@ def _match_section_index(item: VisualPlanItem, sections: list[StudySection]) -> 
     kw_words = {k.lower() for k in item.keywords if k.lower() not in stop_words}
     target_words = hint_words | kw_words
 
+    has_explanatory = any(not _is_non_visual_section(s.heading) for s in sections)
     best_idx = 0
     best_score = 0
     for idx, sec in enumerate(sections):
         sec_low = sec.heading.lower()
+        if has_explanatory and _is_non_visual_section(sec_low):
+            continue
         if any(skip in sec_low for skip in ("revision summary", "quick revision", "references", "board exam tip", "examiner tip")):
             continue
         block_preview = " ".join(_block_searchable_text(b) for b in sec.blocks[:8]).lower()
@@ -695,52 +722,68 @@ def build_visual_content_plan(
     curated_by_fallback = {item.fallback_diagram_key: item for item in curated if item.fallback_diagram_key}
 
     # 1. Existing DiagramBlocks inside the document that lack raster/verified images
+    seen_concepts: set[str] = set()
+    seen_fallbacks: set[str] = set()
     for idx, sec in enumerate(doc.sections):
         for blk in sec.blocks:
             if isinstance(blk, DiagramBlock) and not blk.image_data_uri:
                 matched_curated = curated_by_fallback.get(blk.diagram_key or "")
+                if matched_curated is None and curated:
+                    blk_hay = f"{blk.title} {blk.diagram_key} {blk.caption}".lower()
+                    for c_item in curated:
+                        if any(kw.lower() in blk_hay for kw in c_item.keywords):
+                            matched_curated = c_item
+                            break
                 if matched_curated is not None:
-                    candidates.append(
-                        VisualPlanItem(
-                            concept=matched_curated.concept,
-                            image_type=matched_curated.image_type,
-                            search_query=matched_curated.search_query,
-                            preferred_sources=matched_curated.preferred_sources,
-                            placement_hint=sec.heading or matched_curated.placement_hint,
-                            caption=blk.caption or matched_curated.caption or blk.title,
-                            importance=matched_curated.importance,
-                            fallback_diagram_key=matched_curated.fallback_diagram_key,
-                            allow_web_search=matched_curated.allow_web_search,
-                            prefer_generated_diagram=matched_curated.prefer_generated_diagram,
-                            keywords=matched_curated.keywords,
-                        )
+                    cand_item = VisualPlanItem(
+                        concept=matched_curated.concept,
+                        image_type=matched_curated.image_type,
+                        search_query=matched_curated.search_query,
+                        preferred_sources=matched_curated.preferred_sources,
+                        placement_hint=sec.heading or matched_curated.placement_hint,
+                        caption=blk.caption or matched_curated.caption or blk.title,
+                        importance=matched_curated.importance,
+                        fallback_diagram_key=matched_curated.fallback_diagram_key,
+                        allow_web_search=matched_curated.allow_web_search,
+                        prefer_generated_diagram=matched_curated.prefer_generated_diagram,
+                        keywords=matched_curated.keywords,
                     )
                 else:
                     clean_words = [
                         w
-                        for w in re.findall(r"[a-zA-Z0-9]+", blk.title)
-                        if w.lower() not in {"schematic", "diagram", "visualising", "visualizing", "key", "vs"}
+                        for w in re.findall(r"[a-zA-Z0-9]+", f"{blk.diagram_key} {blk.title}")
+                        if w.lower() not in {"schematic", "diagram", "visualising", "visualizing", "key", "vs", "labelled", "labeled"}
                     ][:6]
-                    query_str = " ".join(clean_words) or blk.title
-                    candidates.append(
-                        VisualPlanItem(
-                            concept=blk.title,
-                            image_type="diagram",
-                            search_query=f"{query_str} {info.subject}".strip(),
-                            preferred_sources=("Wikimedia Commons",),
-                            placement_hint=sec.heading,
-                            caption=blk.caption or blk.title,
-                            importance="essential",
-                            fallback_diagram_key=blk.diagram_key or blk.title,
-                            allow_web_search=(info.subject != "Mathematics"),
-                            prefer_generated_diagram=(info.subject == "Mathematics"),
-                            keywords=tuple(re.findall(r"[a-zA-Z]{3,}", blk.title.lower())[:5]),
-                        )
+                    query_str = " ".join(clean_words) or blk.diagram_key or blk.title
+                    cap_low = (blk.caption or "").lower()
+                    inferred_type = (
+                        "photograph"
+                        if "(photograph)" in cap_low
+                        else ("map" if "(map)" in cap_low else "diagram")
                     )
+                    cand_item = VisualPlanItem(
+                        concept=blk.title,
+                        image_type=inferred_type,
+                        search_query=query_str if info.subject.lower() in query_str.lower() else f"{query_str} {info.subject}".strip(),
+                        preferred_sources=("Wikimedia Commons",),
+                        placement_hint=sec.heading,
+                        caption=blk.caption or blk.title,
+                        importance="essential",
+                        fallback_diagram_key="" if inferred_type in ("photograph", "map") else (blk.diagram_key or blk.title),
+                        allow_web_search=(info.subject != "Mathematics"),
+                        prefer_generated_diagram=(info.subject == "Mathematics"),
+                        keywords=tuple(re.findall(r"[a-zA-Z\u0900-\u097f]{3,}", f"{blk.title} {blk.diagram_key}".lower())[:6]),
+                    )
+                c_key = cand_item.concept.lower()
+                fb_key = cand_item.fallback_diagram_key
+                if c_key in seen_concepts or (fb_key and fb_key in seen_fallbacks):
+                    continue
+                candidates.append(cand_item)
+                seen_concepts.add(c_key)
+                if fb_key:
+                    seen_fallbacks.add(fb_key)
 
     # 2. Chapter-specific curated educational visual plan
-    seen_concepts = {c.concept.lower() for c in candidates}
-    seen_fallbacks = {c.fallback_diagram_key for c in candidates if c.fallback_diagram_key}
 
     for item in curated:
         if item.concept.lower() in seen_concepts:
@@ -812,6 +855,10 @@ def build_visual_content_plan(
     # Map each planned item to its matching section index; keep essential/curated chapter visuals
     # even when fallback prose omits a specific keyword so key diagrams are never dropped.
     content_sec_indices = [
+        i
+        for i, s in enumerate(doc.sections)
+        if not _is_non_visual_section(s.heading)
+    ] or [
         i
         for i, s in enumerate(doc.sections)
         if not any(

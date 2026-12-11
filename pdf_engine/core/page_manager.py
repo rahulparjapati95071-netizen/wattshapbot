@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import math
+import re
 from typing import Sequence
 
 from fpdf import FPDF
@@ -311,7 +312,8 @@ def render_toc_page(pdf: AcademicPDF, outline: Sequence[OutlineSection]) -> None
     pdf.set_text_color(*COLORS.primary)
 
     toc_title = "Table of Contents"
-    if pdf.doc.subject == "Hindi":
+    is_hindi_doc = pdf.doc.subject == "Hindi" or bool(re.search(r"[\u0900-\u097f]", pdf.doc.title or ""))
+    if is_hindi_doc:
         toc_title = "विषय-सूची  (Table of Contents)"
     pdf.cell(CONTENT_WIDTH_MM, 8.5, toc_title, new_x="LMARGIN", new_y="NEXT")
 
@@ -477,7 +479,8 @@ def render_toc_page(pdf: AcademicPDF, outline: Sequence[OutlineSection]) -> None
                 pdf.set_xy(MARGIN_LEFT_MM + 6.0, guide_y + 4.0)
                 pdf.set_font(PRIMARY_FONT_FAMILY, "B", TYPE_SCALE.subheading_pt)
                 pdf.set_text_color(*COLORS.primary)
-                hdr_lbl = "अध्ययन मार्गदर्शिका (Study Guide)" if pdf.doc.subject == "Hindi" else "How to Revise This Chapter"
+                is_hindi_doc = pdf.doc.subject == "Hindi" or bool(re.search(r"[\u0900-\u097f]", pdf.doc.title or ""))
+                hdr_lbl = "अध्ययन मार्गदर्शिका (Study Guide)" if is_hindi_doc else "How to Revise This Chapter"
                 pdf.cell(CONTENT_WIDTH_MM - 10.0, 5.8, hdr_lbl)
 
                 _render_guide_text(guide_y)

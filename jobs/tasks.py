@@ -175,6 +175,8 @@ def generate_pdf_job_task(
         def _progress(msg: str) -> None:
             update_job_progress(msg.rstrip("."), job_id=job_uuid, cfg=cfg)
 
+        from pdf_engine.core.pdf_validator import validate_chapter_pdf_quality
+
         pdf_bytes, filename = generate_study_pdf(
             topic,
             settings,
@@ -182,6 +184,7 @@ def generate_pdf_job_task(
             progress_callback=_progress,
             enable_web_search=enable_web_search,
         )
+        validation = validate_chapter_pdf_quality(pdf_bytes)
 
         storage = get_storage_adapter(cfg)
         prefix = f"pdfs/{user_id_str or 'shared'}"
@@ -198,6 +201,9 @@ def generate_pdf_job_task(
                     storage_path=stored.storage_path,
                     file_hash=stored.file_hash,
                     generation_status="completed",
+                    page_count=validation.page_count,
+                    quality_score=validation.details.get("quality_score"),
+                    validation_report=validation.to_dict(),
                 )
                 doc_id = doc.id
 

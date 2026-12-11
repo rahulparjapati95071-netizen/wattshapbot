@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import io
-from typing import Any
+import re
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ai_engine.schemas import ChapterCoverageReport
+    from pdf_templates import StudyDocument
 
 # A4 in PDF points (72 pt/in): 595.28 x 841.89
 A4_WIDTH_PT = 595.28
@@ -184,3 +189,154 @@ def _validate_with_pypdf(pdf_bytes: bytes, pdf_reader_cls: Any) -> PDFValidation
         )
     except Exception as exc:
         return PDFValidationResult(False, 0, [f"pypdf failed to parse PDF: {exc}"])
+
+
+_FABRICATED_PYQ_RE = re.compile(
+    r"\bCBSE\s+(?:Board\s+)?(?:Sample\s+Paper\s+)?20(?:1\d|2[0-6])\b",
+    re.IGNORECASE,
+)
+
+
+def validate_chapter_pdf_quality(
+    pdf_bytes: bytes,
+    *,
+    doc: StudyDocument | None = None,
+    coverage_report: ChapterCoverageReport | None = None,
+    require_images: bool = False,
+    expect_hindi: bool = False,
+    strict_coverage: bool = False,
+    strict_margins: bool = True,
+) -> PDFValidationResult:
+    """Strict quality gate inspecting rendered pages, embedded images, Hindi fonts, links, and coverage."""
+    base = validate_pdf_bytes(pdf_bytes, strict_margins=strict_margins)
+    errors = list(base.errors)
+    warnings = list(base.warnings)
+    details = dict(base.details)
+
+    if not base.ok and base.page_count == 0:
+        details["quality_score"] = 0.0
+        return PDFValidationResult(False, 0, errors, warnings, details)
+
+    embedded_raster_count = 0
+    broken_images = 0
+    vector_drawings = 0
+    toc_links = 0
+    devanagari_chars = 0
+    seen_paragraphs: dict[str, int] = {}
+    duplicate_paragraphs: list[str] = []
+    full_text_parts: list[str] = []
+    fonts_seen = set(details.get("fonts") or [])
+
+    try:
+        import pymupdf  # type: ignore[import-untyped]
+
+        pdf_doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+        try:
+            for idx, page in enumerate(pdf_doc, start=1):
+                txt = page.get_text("text") or ""
+                full_text_parts.append(txt)
+                devanagari_chars += len(re.findall(r"[\u0900-\u097f]", txt))
+
+                if idx == 2:
+                    toc_links = len(page.get_links() or [])
+
+                imgs = page.get_images(full=True) or []
+                embedded_raster_count += len(imgs)
+                for img_info in page.get_image_info(xrefs=True) or []:
+                    w = int(img_info.get("width") or 0)
+                    h = int(img_info.get("height") or 0)
+                    bx0, by0, bx1, by1 = img_info.get("bbox", (0, 0, 0, 0))
+                    if w <= 0 or h <= 0 or bx1 <= bx0 or by1 <= by0:
+                        broken_images += 1
+
+                if idx >= 3:
+                    vector_drawings += len(page.get_drawings() or [])
+                    for para in re.split(r"\n\s*\n", txt):
+                        norm = " ".join(para.split())
+                        if len(norm) >= 110 and not norm.startswith("CBSE Class 10"):
+                            seen_paragraphs[norm] = seen_paragraphs.get(norm, 0) + 1
+                            if seen_paragraphs[norm] == 2:
+                                duplicate_paragraphs.append(norm[:90])
+
+                for f in page.get_fonts():
+                    fonts_seen.add(str(f[3]))
+        finally:
+            pdf_doc.close()
+    except ImportError:
+        pass
+
+    full_text = "\n".join(full_text_parts)
+    figure_mentions = len(re.findall(r"\bFigure\s+\d+\.", full_text))
+
+    if broken_images > 0:
+        errors.append(f"Detected {broken_images} broken or zero-sized embedded image(s).")
+
+    if require_images and embedded_raster_count == 0 and figure_mentions == 0:
+        errors.append("No embedded educational images or labelled figures found in final PDF.")
+
+    if doc is not None:
+        from pdf_templates import DiagramBlock
+
+        web_diags = [
+            blk
+            for sec in doc.sections
+            for blk in sec.blocks
+            if isinstance(blk, DiagramBlock) and blk.origin_type == "web_verified"
+        ]
+        if web_diags and "image sources" not in full_text.lower():
+            errors.append("External web images are missing the 'Image Sources and References' attribution table.")
+
+    if duplicate_paragraphs:
+        warnings.append(f"Detected {len(duplicate_paragraphs)} repeated paragraph(s) across sections.")
+
+    if expect_hindi:
+        if devanagari_chars < 20:
+            errors.append("Expected Hindi (Devanagari) content is missing or unreadable in rendered PDF.")
+        if not any("deva" in f.lower() or "noto" in f.lower() for f in fonts_seen):
+            errors.append("Hindi Devanagari font is not embedded in the rendered PDF.")
+
+    for line in full_text.splitlines():
+        if _FABRICATED_PYQ_RE.search(line) and "verified cbse pyq" not in line.lower() and "session" not in line.lower():
+            warnings.append(f"Potential unverified PYQ year reference: {line.strip()[:80]}")
+            break
+
+    if coverage_report is not None:
+        details["coverage_score"] = coverage_report.coverage_score
+        details["missing_subtopics"] = list(coverage_report.missing_subtopics)
+        details["weak_sections"] = list(coverage_report.weak_sections)
+        if strict_coverage and not coverage_report.is_complete:
+            for rec in coverage_report.recommendations:
+                errors.append(f"Coverage gap: {rec}")
+        elif not coverage_report.is_complete:
+            for rec in coverage_report.recommendations:
+                warnings.append(f"Coverage note: {rec}")
+
+    score = 1.0
+    score -= min(0.6, len(errors) * 0.25)
+    score -= min(0.25, len(warnings) * 0.05)
+    if coverage_report is not None:
+        score = round(0.55 * max(0.0, score) + 0.45 * coverage_report.coverage_score, 3)
+    else:
+        score = round(max(0.0, score), 3)
+
+    details.update(
+        {
+            "embedded_raster_images": embedded_raster_count,
+            "broken_images": broken_images,
+            "figure_captions": figure_mentions,
+            "vector_drawings": vector_drawings,
+            "toc_links": toc_links,
+            "devanagari_chars": devanagari_chars,
+            "duplicate_paragraphs": duplicate_paragraphs,
+            "quality_score": score,
+            "fonts": sorted(fonts_seen),
+        }
+    )
+
+    return PDFValidationResult(
+        ok=len(errors) == 0,
+        page_count=base.page_count,
+        errors=errors,
+        warnings=warnings,
+        details=details,
+    )

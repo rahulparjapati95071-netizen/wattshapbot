@@ -79,6 +79,8 @@ def load_dotenv_if_present(env_path: str | Path | None = None) -> None:
     if env_path is not None:
         _load_env_file(Path(env_path))
         return
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
     _load_env_file(Path(__file__).resolve().with_name(".env"))
     _load_env_file(Path.home() / "freellmapi-keys.env")
 
@@ -148,6 +150,13 @@ def build_app_links_text(web_url: str) -> str:
     )
 
 
+_FAILED_GEMINI_ENDPOINT_UNTIL: dict[tuple[str, str], float] = {}
+
+
+def _redact_api_key(msg: Any) -> str:
+    return re.sub(r"([?&]key=)[^&\s]+", r"\1***", str(msg or ""))
+
+
 def _call_gemini(
     parts: list[dict[str, Any]],
     api_key: str,
@@ -156,6 +165,8 @@ def _call_gemini(
     timeout_seconds: int = REQUEST_TIMEOUT_SECONDS,
 ) -> str:
     """Call Gemini Flash models with fallback (optionally with Google Search or JSON output)."""
+    import time
+
     payload: dict[str, Any] = {"contents": [{"parts": parts}]}
     if use_search:
         payload["tools"] = [{"google_search": {}}]
@@ -166,8 +177,16 @@ def _call_gemini(
             "maxOutputTokens": 8192,
         }
 
+    primary_m = (os.environ.get("GEMINI_TEXT_MODEL") or "gemini-2.5-flash").strip()
+    lite_m = (os.environ.get("GEMINI_LITE_MODEL") or "gemini-flash-lite-latest").strip()
+    models = tuple(dict.fromkeys(m for m in (primary_m, lite_m) if m))
+    now = time.monotonic()
+
     last_exc: Exception | None = None
-    for model_name in ("gemini-2.5-flash", "gemini-flash-lite-latest"):
+    for model_name in models:
+        cooldown_key = (api_key[-6:], model_name)
+        if not os.environ.get("PYTEST_CURRENT_TEST") and _FAILED_GEMINI_ENDPOINT_UNTIL.get(cooldown_key, 0.0) > now:
+            continue
         endpoint = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
             f"{model_name}:generateContent?key={api_key}"
@@ -208,7 +227,9 @@ def _call_gemini(
                 return text
         except Exception as exc:
             last_exc = exc
-            logger.warning("Gemini model %s failed: %s", model_name, exc)
+            if not os.environ.get("PYTEST_CURRENT_TEST"):
+                _FAILED_GEMINI_ENDPOINT_UNTIL[cooldown_key] = time.monotonic() + 180.0
+            logger.warning("Gemini model %s failed: %s", model_name, _redact_api_key(exc))
 
     if last_exc:
         raise last_exc
@@ -274,8 +295,8 @@ def ask_study_coach_api(
             answer = _call_gemini([{"text": coach_prompt}], api_key, use_search=enable_search)
             if answer:
                 return validate_and_clean_answer(answer, profile, question=prompt).cleaned_text
-        except Exception:
-            logger.warning("Gemini call failed; trying next provider.", exc_info=True)
+        except Exception as exc:
+            logger.warning("Gemini call failed; trying next provider: %s", _redact_api_key(exc))
 
     if settings.nvidia_api_key:
         nv_answer = _call_nvidia(coach_prompt, settings.nvidia_api_key)
@@ -403,116 +424,62 @@ def generate_study_pdf(
     progress_callback: Any | None = None,
     enable_web_search: bool = True,
 ) -> tuple[bytes, str]:
-    """Generate structured CBSE Class 10 study content, enrich with verified educational visuals, and render A4 PDF."""
-    from pdf_engine.core.generator import render_study_document_pdf
-    from pdf_templates import clean_inline_prose, detect_document_type, detect_subject, parse_study_document
+    """Generate structured CBSE Class 10 chapter content, enrich with verified visuals, and validate A4 PDF."""
+    result = generate_study_pdf_with_report(
+        topic,
+        settings,
+        source_context=source_context,
+        progress_callback=progress_callback,
+        enable_web_search=enable_web_search,
+    )
+    return result.pdf_bytes, result.filename
+
+
+def generate_study_pdf_with_report(
+    topic: str,
+    settings: CoachSettings,
+    source_context: str = "",
+    *,
+    progress_callback: Any | None = None,
+    enable_web_search: bool = True,
+) -> Any:
+    """Execute the multi-stage chapter pipeline and return ChapterGenerationResult with quality metadata."""
+    from ai_engine.chapter_pipeline import run_chapter_pdf_pipeline
+    from config import AppConfig
 
     clean_topic = (topic or "").strip()
     if not clean_topic:
         raise ValueError("PDF topic cannot be empty.")
 
-    def _notify(msg: str) -> None:
-        if callable(progress_callback):
+    def _coach_llm_call(prompt: str, max_tokens: int) -> tuple[str, str]:
+        for api_key in _gemini_keys(settings):
             try:
-                progress_callback(msg)
-            except Exception:
-                pass
+                raw_doc = _call_gemini([{"text": prompt}], api_key, json_mode=True)
+                if raw_doc:
+                    return raw_doc, "gemini"
+            except Exception as exc:
+                logger.warning("Structured JSON Gemini PDF call failed; trying next provider: %s", _redact_api_key(exc))
 
-    _notify("Preparing your chapter notes...")
-
-    subject_hint = detect_subject(clean_topic)
-    doc_type_hint = detect_document_type(clean_topic)
-    context_block = (
-        f"\nReference content from student's replied message (use this as primary source material):\n"
-        f'"""\n{source_context.strip()[:3500]}\n"""\n'
-        if (source_context or "").strip()
-        else ""
-    )
-
-    structured_prompt = (
-        f"Create a comprehensive, deeply detailed, publication-quality CBSE Class 10 (2026-27 NCERT syllabus) "
-        f"{doc_type_hint} on '{clean_topic}' (Subject: {subject_hint}).\n"
-        f"{context_block}"
-        "Return ONLY valid JSON matching this schema (no markdown fences, no chat greetings; ensure valid complete JSON without truncation):\n"
-        "{\n"
-        '  "title": "Clean Formal Title (e.g. CBSE Class 10 History - Nationalism in India (Chapter 2))",\n'
-        '  "subject": "Mathematics | Science | Social Science | English | Hindi | Information Technology | Artificial Intelligence | Computer Applications | Sanskrit",\n'
-        '  "sub_discipline": "Optional e.g. Physics | Chemistry | Biology | History | Geography | Political Science | Economics",\n'
-        '  "document_type": "Formula Sheet | Study Notes | Revision Notes | Question Bank",\n'
-        '  "overview": "2-3 crisp academic overview sentences summarizing chapter scope and Board weightage.",\n'
-        '  "sections": [\n'
-        "    {\n"
-        '      "heading": "1. Section Title",\n'
-        '      "blocks": [\n'
-        '        {"type": "subheading", "title": "Optional Subheading"},\n'
-        '        {"type": "paragraph", "text": "..."},\n'
-        '        {"type": "definition", "term": "...", "definition": "...", "example": "..."},\n'
-        '        {"type": "formula", "name": "Formula Name", "latex": "x = \\\\frac{-b \\\\pm \\\\sqrt{b^2 - 4ac}}{2a}", "note": "Short variable key"},\n'
-        '        {"type": "reaction", "name": "Reaction Name", "equation": "6\\\\mathrm{CO}_2 + 6\\\\mathrm{H}_2\\\\mathrm{O} \\\\rightarrow \\\\mathrm{C}_6\\\\mathrm{H}_{12}\\\\mathrm{O}_6 + 6\\\\mathrm{O}_2", "conditions": "Sunlight, Chlorophyll", "explanation": "..."},\n'
-        '        {"type": "diagram", "title": "...", "diagram_key": "human_heart | photosynthesis | digestive_system | respiratory_system | excretory_system | nephron | ohms_law | concave_mirror | right_triangle | parabola | marianne_germania | europe_unification | bpt_triangle | circle_tangent | statistics_histogram | electrolysis_water | ph_scale | power_sharing | economic_sectors", "caption": "...", "labels": ["..."]},\n'
-        '        {"type": "table", "caption": "...", "headers": ["Col1", "Col2"], "rows": [["a", "b"]]},\n'
-        '        {"type": "timeline", "title": "...", "events": [{"year": "1919", "event": "..."}]},\n'
-        '        {"type": "grammar", "rule": "...", "structure": "...", "examples": ["..."]},\n'
-        '        {"type": "letter", "title": "Formal Letter Format", "sender": "...", "date": "...", "receiver": "...", "subject": "...", "salutation": "...", "body": ["..."], "sign_off": "..."},\n'
-        '        {"type": "bullets", "items": ["..."]},\n'
-        '        {"type": "qa", "marks": "3M", "question": "...", "formula": "", "steps": ["..."], "answer": "..."},\n'
-        '        {"type": "warning", "title": "Common Mistake", "content": "..."},\n'
-        '        {"type": "exam_tip", "title": "Examiner Tip", "content": "..."}\n'
-        "      ]\n"
-        "    }\n"
-        "  ]\n"
-        "}\n"
-        "Strict rules:\n"
-        "- Depth & Completeness: Cover the ENTIRE NCERT chapter thoroughly in 5-7 structured sections (never a brief 2-3 section summary). Include rich multi-point explanations, causes/effects/mechanisms, 3-5 key 'definition' cards, structured comparison 'table' or 'timeline' blocks, 1-2 'warning'/'exam_tip' boxes, and 3-5 solved Board 'qa' blocks (2M/3M/5M marking points).\n"
-        "- Subject & Language: Always set 'subject' to the academic CBSE subject (e.g., 'Social Science' for History/Geography/Civics/Economics; 'Science' for Physics/Chemistry/Biology) — NEVER set 'subject' to 'Hindi' or 'English' merely because the explanation language is Hindi/English. If the student asked in Hindi or requested Hindi medium, write headings, prose, bullets, and Q&As in pure Devanagari Hindi while keeping 'subject' and 'sub_discipline' in English.\n"
-        "- In 'latex' fields, put ONLY pure math expressions (NO English prose like 'To find roots'); put labels in 'name'.\n"
-        "- Never use \\left, \\right, or HTML tags like <br>. Always double-escape LaTeX backslashes in JSON.\n"
-        "- Mathematics: cover key NCERT concepts with 'formula' blocks (use \\frac, \\sqrt, \\pm, ^2, subscripts), a trig/stats/mensuration 'table', and solved 'qa' examples with 'steps'.\n"
-        "- Science: use 'definition', 'reaction', 'formula', 'diagram' (use digestive_system, respiratory_system, human_heart, excretory_system, nephron, photosynthesis, ohms_law, concave_mirror, electrolysis_water, ph_scale when relevant), 'bullets', and 'qa' blocks. Follow Class 10 NCERT strictly: distinguish maintenance life processes (Nutrition, Respiration, Transportation, Excretion) from growth/reproduction, and describe aerobic vs anaerobic respiration via the 3-carbon pyruvate pathway and large vs small energy release (never invent '38 ATP' for Class 10).\n"
-        "- Social Science: structure History/Geography/Civics/Economics with thorough NCERT sub-topics, 'timeline' (exact dates & significance), comparison 'table' (e.g. Non-Cooperation vs Civil Disobedience, Unification architects, soil types), 'diagram' (marianne_germania, europe_unification, power_sharing, economic_sectors when relevant), 'definition' cards, and 'qa' blocks formatted as numbered marking points for 3M/5M questions. For 'Nationalism in India' (भारत में राष्ट्रवाद), cover all 4 NCERT themes: First World War/Khilafat/Non-Cooperation, Differing Strands within the Movement (towns, Awadh peasants, Gudem Hills, Assam plantation workers), Civil Disobedience & Dandi Salt March + limits/Poona Pact, and Sense of Collective Belonging (crediting Abanindranath Tagore / अवनींद्रनाथ टैगोर for the 1905 Bharat Mata painting).\n"
-        "- English/Hindi literature or grammar: use 'grammar', 'letter' (for writing tasks), 'bullets', 'table', and 'qa' blocks (use proper Devanagari Unicode for Hindi).\n"
-        "Keep every fact, date, and equation NCERT-accurate."
-    )
-
-    raw_doc = ""
-    for api_key in _gemini_keys(settings):
-        try:
-            raw_doc = _call_gemini([{"text": structured_prompt}], api_key, json_mode=True)
+        if settings.nvidia_api_key:
+            raw_doc = _call_nvidia(prompt, settings.nvidia_api_key, max_tokens=max_tokens)
             if raw_doc:
-                break
-        except Exception:
-            logger.warning("Structured JSON Gemini PDF call failed; trying next provider.", exc_info=True)
+                return raw_doc, "nvidia_nim"
 
-    if not raw_doc and settings.nvidia_api_key:
-        raw_doc = _call_nvidia(structured_prompt, settings.nvidia_api_key, max_tokens=6144)
-
-    if not raw_doc:
-        fallback_prompt = (
-            f"Create formal, comprehensive, deeply detailed CBSE Class 10 study material on '{clean_topic}' "
-            "covering all major NCERT sections with clear headings, key terms, dates/formulas, comparison tables, "
-            "3M/5M solved board examples, and an Examiner Tip. Do not include chat greetings."
-        )
         raw_doc = (
-            ask_study_coach_api(fallback_prompt, settings, reply_context=source_context)
+            ask_study_coach_api(prompt, settings, reply_context=source_context)
             if (source_context or "").strip()
-            else ask_study_coach_api(fallback_prompt, settings)
+            else ask_study_coach_api(prompt, settings)
         )
+        return raw_doc, "study_coach_api"
 
-    doc = parse_study_document(clean_inline_prose(clean_topic) or "Study Notes", raw_doc)
-    _notify("Finding relevant educational diagrams and checking sources...")
-    try:
-        from image_research.pipeline import enrich_study_document_with_visuals
-
-        doc, _assets = enrich_study_document_with_visuals(
-            doc,
-            topic=clean_topic,
-            enable_web_search=enable_web_search,
-        )
-    except Exception as exc:
-        logger.warning("Visual research enrichment failed safely for '%s': %s", clean_topic, exc)
-
-    _notify("Designing and validating your A4 PDF...")
-    return render_study_document_pdf(doc, validate=True, enrich_visuals=False)
+    return run_chapter_pdf_pipeline(
+        clean_topic,
+        source_context=source_context,
+        cfg=AppConfig.from_env(),
+        llm_call_fn=_coach_llm_call,
+        enable_web_search=enable_web_search,
+        progress_callback=progress_callback,
+    )
 
 
 def _strip_slash_and_mention(user_text: str) -> str:
@@ -665,11 +632,22 @@ def route_user_text(
 
     if lowered.startswith("notes "):
         topic = normalized[6:].strip()
+        rag_note_ctx = ""
+        try:
+            from image_research.chapter_detector import detect_subject_and_chapter
+            from rag.local_kb import build_local_kb_context
+
+            det = detect_subject_and_chapter(topic)
+            rag_note_ctx = build_local_kb_context(topic, subject=det.subject, chapter=det.chapter, top_k=3)
+        except Exception:
+            rag_note_ctx = ""
+        combined_ctx = "\n\n".join(p for p in (reply_context, rag_note_ctx) if (p or "").strip())
         prompt = (
-            f"Create 10-minute high-yield CBSE Class 10 revision notes for '{topic}' "
-            "with key formulas/definitions, 2 quick recall flashcards, and 1 board tip."
+            f"Create comprehensive, high-yield CBSE Class 10 revision notes for '{topic}' "
+            "covering all key NCERT subtopics, definitions, formulas/dates, 2 quick recall flashcards, "
+            "and 1 board exam tip (never fabricate PYQ years)."
         )
-        return _ask_coach(prompt, settings, reply_context=reply_context)
+        return _ask_coach(prompt, settings, reply_context=combined_ctx)
 
     if lowered in {"search", "web"}:
         return (

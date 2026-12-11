@@ -63,7 +63,10 @@ class TopicExplanationSchema(BaseModel):
     block_id: str = Field(default="")
     heading: str
     explanation: str
+    subtopics: list[str] = Field(default_factory=list)
     step_by_step_process: list[str] = Field(default_factory=list)
+    examples: list[str] = Field(default_factory=list)
+    key_terms: list[str] = Field(default_factory=list)
     visual_requirement: VisualRequirementSchema | None = None
 
     @model_validator(mode="before")
@@ -106,6 +109,50 @@ class TableSchema(BaseModel):
     rows: list[list[str]] = Field(default_factory=list)
 
 
+class TimelineEventSchema(BaseModel):
+    year: str
+    event: str
+
+
+class TimelineSchema(BaseModel):
+    title: str = "Key Dates & Timeline"
+    events: list[TimelineEventSchema] = Field(default_factory=list)
+
+
+class ChapterOutlineTopicSchema(BaseModel):
+    topic_id: str = ""
+    heading: str
+    subtopics: list[str] = Field(default_factory=list)
+    needs_visual: bool = False
+    visual_query: str = ""
+    visual_type: str = "labelled_diagram"
+
+
+class ChapterOutlineSchema(BaseModel):
+    title: str
+    subject: str = "CBSE Class 10"
+    sub_discipline: str = ""
+    chapter: str = ""
+    language: str = "English"
+    learning_objectives: list[str] = Field(default_factory=list)
+    checklist: list[str] = Field(default_factory=list)
+    topics: list[ChapterOutlineTopicSchema] = Field(default_factory=list)
+
+
+class ChapterCoverageReport(BaseModel):
+    is_complete: bool
+    coverage_score: float = 0.0
+    chapter: str = ""
+    subject: str = ""
+    matched_subtopics: list[str] = Field(default_factory=list)
+    missing_subtopics: list[str] = Field(default_factory=list)
+    weak_sections: list[str] = Field(default_factory=list)
+    missing_diagrams: list[str] = Field(default_factory=list)
+    missing_questions: list[str] = Field(default_factory=list)
+    missing_requirements: list[str] = Field(default_factory=list)
+    recommendations: list[str] = Field(default_factory=list)
+
+
 class PracticeQuestionSchema(BaseModel):
     question_type: Literal["mcq", "short_answer", "long_answer"] = "short_answer"
     marks: str = "3M"
@@ -129,6 +176,7 @@ class StructuredStudyChapterSchema(BaseModel):
     language: str = "English"
     document_type: str = "Study Notes"
     learning_objectives: list[str] = Field(default_factory=list)
+    chapter_checklist: list[str] = Field(default_factory=list)
     introduction: str = ""
     topic_explanations: list[TopicExplanationSchema] = Field(default_factory=list)
     definitions: list[DefinitionSchema] = Field(default_factory=list)
@@ -136,13 +184,18 @@ class StructuredStudyChapterSchema(BaseModel):
     formulas: list[FormulaSchema] = Field(default_factory=list)
     reactions: list[ReactionSchema] = Field(default_factory=list)
     tables: list[TableSchema] = Field(default_factory=list)
+    timelines: list[TimelineSchema] = Field(default_factory=list)
     image_requirements: list[VisualRequirementSchema] = Field(default_factory=list)
     examples: list[PracticeQuestionSchema] = Field(default_factory=list)
+    important_ncert_facts: list[str] = Field(default_factory=list)
+    real_world_examples: list[str] = Field(default_factory=list)
+    frequently_confused_concepts: list[str] = Field(default_factory=list)
     common_mistakes: list[str] = Field(default_factory=list)
     important_exam_points: list[str] = Field(default_factory=list)
     mcqs: list[PracticeQuestionSchema] = Field(default_factory=list)
     short_answer_questions: list[PracticeQuestionSchema] = Field(default_factory=list)
     long_answer_questions: list[PracticeQuestionSchema] = Field(default_factory=list)
+    chapter_summary: list[str] = Field(default_factory=list)
     revision_summary: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")

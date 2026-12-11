@@ -13,8 +13,17 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097f]")
+
+
 def _svg_wrap(width: int, height: int, body: str) -> bytes:
-    normalized = body.replace('font-family="sans-serif"', 'font-family="DejaVuMath"')
+    def _pick_font(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        font_name = "NotoDeva" if _DEVANAGARI_RE.search(tag) else "DejaVuMath"
+        return tag.replace('font-family="sans-serif"', f'font-family="{font_name}"')
+
+    normalized = re.sub(r"<text\b[^>]*>.*?</text>", _pick_font, body, flags=re.DOTALL)
+    normalized = normalized.replace('font-family="sans-serif"', 'font-family="DejaVuMath"')
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
         f'width="{width}" height="{height}">'

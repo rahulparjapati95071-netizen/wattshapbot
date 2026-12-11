@@ -6,6 +6,7 @@ from bisect import bisect_left
 import logging
 from pathlib import Path
 import re
+from typing import Any
 
 import matplotlib
 from fpdf import FPDF
@@ -209,6 +210,49 @@ def _install_devanagari_actual_text_patch() -> None:
         return ret.strip()
 
     Fragment.render_with_text_shaping = _render_with_devanagari_actual_text  # type: ignore[method-assign]
+
+    orig_render_styled_line = FPDF._render_styled_text_line
+
+    def _render_styled_line_preserving_font_state(
+        self: FPDF,
+        text_line: Any,
+        h: float | None = None,
+        border: str | int = 0,
+        new_x: Any = None,
+        new_y: Any = None,
+        fill: bool = False,
+        link: str | int | None = "",
+        center: bool = False,
+        padding: Any = None,
+        prevent_font_change: bool = False,
+    ) -> bool:
+        # fpdf2 emits _set_font_for_page inside `q ... Q` when line 1 begins with a
+        # fallback font (e.g., Devanagari), then Q pops it while keeping
+        # current_font_is_set_on_page=True; subsequent lines starting in the primary
+        # Latin font would inherit the stale outer font (e.g. 8.5pt italic).
+        if (
+            not prevent_font_change
+            and not self.current_font_is_set_on_page
+            and self.current_font is not None
+            and self.page > 0
+        ):
+            self._out(self._set_font_for_page(self.current_font, self.font_size_pt))
+        kwargs: dict[str, Any] = {
+            "h": h,
+            "border": border,
+            "fill": fill,
+            "link": link,
+            "center": center,
+            "padding": padding,
+            "prevent_font_change": prevent_font_change,
+        }
+        if new_x is not None:
+            kwargs["new_x"] = new_x
+        if new_y is not None:
+            kwargs["new_y"] = new_y
+        return orig_render_styled_line(self, text_line, **kwargs)
+
+    FPDF._render_styled_text_line = _render_styled_line_preserving_font_state  # type: ignore[method-assign]
     _ACTUAL_TEXT_PATCHED = True
 
 

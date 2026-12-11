@@ -64,8 +64,17 @@ def _svg_viewbox_size(svg_text: str) -> tuple[float, float]:
     return 520.0, 280.0
 
 
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097f]")
+
+
 def _svg_wrap(width: int, height: int, body: str) -> bytes:
-    normalized_body = body.replace('font-family="sans-serif"', 'font-family="DejaVuMath"')
+    def _pick_font(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        font_name = "NotoDeva" if _DEVANAGARI_RE.search(tag) else ("NotoSans" if _DEVANAGARI_RE.search(body) else "DejaVuMath")
+        return tag.replace('font-family="sans-serif"', f'font-family="{font_name}"')
+
+    normalized_body = re.sub(r"<text\b[^>]*>.*?</text>", _pick_font, body, flags=re.DOTALL)
+    normalized_body = normalized_body.replace('font-family="sans-serif"', 'font-family="DejaVuMath"')
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
         f'width="{width}" height="{height}">'
@@ -526,31 +535,57 @@ def _quadratic_parabola_svg() -> bytes:
     return _svg_wrap(520, 250, body)
 
 
+def _wrap_svg_label(label: str, max_chars: int = 18) -> list[str]:
+    words = label.split()
+    if len(label) <= max_chars or len(words) <= 1:
+        return [label]
+    mid = len(label) // 2
+    best_idx = 1
+    best_dist = len(label)
+    cur = 0
+    for i, w in enumerate(words[:-1], start=1):
+        cur += len(w) + (1 if i > 1 else 0)
+        if abs(cur - mid) < best_dist:
+            best_dist = abs(cur - mid)
+            best_idx = i
+    return [" ".join(words[:best_idx]), " ".join(words[best_idx:])]
+
+
 def _concept_flow_svg(title: str, labels: Sequence[str]) -> bytes:
-    items = [html.escape(str(x).strip())[:36] for x in labels if str(x).strip()][:5]
+    items = [str(x).strip()[:36] for x in labels if str(x).strip()][:5]
     if not items:
         items = ["Input Concept", "Core Principle", "Board Application"]
-    n = len(items)
-    box_w = 135
-    gap = 22
+    wrapped_items = [_wrap_svg_label(lbl, max_chars=19) for lbl in items]
+    n = len(wrapped_items)
+    max_line_len = max((len(ln) for lines in wrapped_items for ln in lines), default=12)
+    box_w = max(140, min(225, max_line_len * 7 + 26))
+    gap = 20
     total_w = max(520, n * box_w + (n - 1) * gap + 40)
     start_x = (total_w - (n * box_w + (n - 1) * gap)) / 2
     parts = [
         f'<text x="{total_w/2}" y="24" text-anchor="middle" font-family="sans-serif" font-size="13" font-weight="bold" fill="#142B4F">{html.escape(title or "Concept Flow")}</text>'
     ]
-    for i, lbl in enumerate(items):
+    for i, lines in enumerate(wrapped_items):
         bx = start_x + i * (box_w + gap)
         parts.append(
-            f'<rect x="{bx}" y="52" width="{box_w}" height="52" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>'
+            f'<rect x="{bx}" y="50" width="{box_w}" height="58" rx="8" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.8"/>'
         )
-        parts.append(
-            f'<text x="{bx + box_w/2}" y="82" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="bold" fill="#142B4F">{lbl}</text>'
-        )
+        if len(lines) == 1:
+            parts.append(
+                f'<text x="{bx + box_w/2}" y="83" text-anchor="middle" font-family="sans-serif" font-size="9.5" font-weight="bold" fill="#142B4F">{html.escape(lines[0])}</text>'
+            )
+        else:
+            parts.append(
+                f'<text x="{bx + box_w/2}" y="74" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="bold" fill="#142B4F">{html.escape(lines[0])}</text>'
+            )
+            parts.append(
+                f'<text x="{bx + box_w/2}" y="90" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="bold" fill="#142B4F">{html.escape(lines[1])}</text>'
+            )
         if i < n - 1:
             ax1 = bx + box_w + 3
             ax2 = bx + box_w + gap - 4
-            parts.append(f'<line x1="{ax1}" y1="78" x2="{ax2}" y2="78" stroke="#0D9488" stroke-width="2.2"/>')
-    return _svg_wrap(int(total_w), 130, "".join(parts))
+            parts.append(f'<line x1="{ax1}" y1="79" x2="{ax2}" y2="79" stroke="#0D9488" stroke-width="2.2"/>')
+    return _svg_wrap(int(total_w), 134, "".join(parts))
 
 
 _BUILTIN_DIAGRAMS = {

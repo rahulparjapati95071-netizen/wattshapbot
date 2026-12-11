@@ -26,10 +26,12 @@ from pdf_templates import (
     StudySection,
     SubheadingBlock,
     TableBlock,
+    TimelineBlock,
     WarningBlock,
     detect_document_type,
     detect_sub_discipline,
     detect_subject,
+    clean_inline_prose,
 )
 from security.sanitizer import sanitize_untrusted_text
 
@@ -119,27 +121,69 @@ def generate_structured_chapter(
     return None, prompt_spec.version, ""
 
 
+_PLACEHOLDER_VISUAL_RE = re.compile(r"^(?:none|n/?a|null|nil|no\s+diagram|not\s+required)$", re.IGNORECASE)
+
+
+def _is_valid_visual_req(vr: VisualRequirementSchema | None) -> bool:
+    if vr is None:
+        return False
+    t = (vr.topic or "").strip()
+    q = (vr.search_query or "").strip()
+    if not t or _PLACEHOLDER_VISUAL_RE.match(t):
+        return False
+    if _PLACEHOLDER_VISUAL_RE.match(q) and not vr.required_labels:
+        return False
+    return True
+
+
+def _clean_step_item(step: str) -> str:
+    cleaned = clean_inline_prose(step)
+    return re.sub(r"^(?:\d+\.\s*|step\s*\d+\s*[:.\-]\s*)+", "", cleaned, flags=re.IGNORECASE).strip() or cleaned
+
+
 def structured_chapter_to_study_document(chapter: StructuredStudyChapterSchema) -> StudyDocument:
     """Convert StructuredStudyChapterSchema into renderable StudyDocument with inline DiagramBlock anchors."""
     sections: list[StudySection] = []
+    subj = detect_subject(chapter.title, chapter.introduction, explicit=chapter.subject)
+    sub_disc = chapter.sub_discipline or detect_sub_discipline(subj, chapter.title, chapter.introduction)
+    doc_type = chapter.document_type or detect_document_type(chapter.title)
 
-    if chapter.learning_objectives:
+    if chapter.learning_objectives or chapter.chapter_checklist:
+        obj_blocks: list[ContentBlock] = []
+        if chapter.learning_objectives:
+            obj_blocks.append(SubheadingBlock(title="Learning Objectives"))
+            obj_blocks.append(BulletBlock(items=[clean_inline_prose(x) for x in chapter.learning_objectives if x]))
+        if chapter.chapter_checklist:
+            obj_blocks.append(SubheadingBlock(title="Chapter Syllabus & Topic Checklist"))
+            obj_blocks.append(BulletBlock(items=[f"[ ] {clean_inline_prose(item)}" for item in chapter.chapter_checklist if item]))
         sections.append(
             StudySection(
-                heading="Learning Objectives",
-                blocks=[BulletBlock(items=list(chapter.learning_objectives))],
+                heading="Learning Objectives & Syllabus Checklist",
+                blocks=obj_blocks,
             )
         )
 
     for idx, topic_exp in enumerate(chapter.topic_explanations, start=1):
-        blocks: list[ContentBlock] = [ParagraphBlock(text=topic_exp.explanation)]
+        blocks: list[ContentBlock] = []
+        if topic_exp.subtopics:
+            blocks.append(SubheadingBlock(title="Subtopics Covered: " + " | ".join(clean_inline_prose(s) for s in topic_exp.subtopics[:5])))
+        if topic_exp.explanation:
+            for para in [p.strip() for p in topic_exp.explanation.split("\n\n") if p.strip()]:
+                blocks.append(ParagraphBlock(text=clean_inline_prose(para)))
         if topic_exp.step_by_step_process:
-            blocks.append(SubheadingBlock(title="Step-by-Step Process"))
+            blocks.append(SubheadingBlock(title="Step-by-Step Mechanism / Breakdown"))
             blocks.append(
-                BulletBlock(items=[f"{i}. {s}" for i, s in enumerate(topic_exp.step_by_step_process, start=1)])
+                BulletBlock(items=[f"{i}. {_clean_step_item(s)}" for i, s in enumerate(topic_exp.step_by_step_process, start=1)])
             )
-        if topic_exp.visual_requirement is not None:
+        if topic_exp.examples:
+            blocks.append(SubheadingBlock(title="Examples & Real-World Connections"))
+            blocks.append(BulletBlock(items=[clean_inline_prose(e) for e in topic_exp.examples if e]))
+        if topic_exp.key_terms:
+            blocks.append(SubheadingBlock(title="Key Terms in This Section"))
+            blocks.append(BulletBlock(items=[clean_inline_prose(k) for k in topic_exp.key_terms if k]))
+        if _is_valid_visual_req(topic_exp.visual_requirement):
             vr = topic_exp.visual_requirement
+            assert vr is not None
             blocks.append(
                 DiagramBlock(
                     title=vr.topic,
@@ -148,11 +192,16 @@ def structured_chapter_to_study_document(chapter: StructuredStudyChapterSchema) 
                     labels=list(vr.required_labels),
                 )
             )
-        sections.append(StudySection(heading=f"{idx}. {topic_exp.heading}", blocks=blocks))
+        clean_h = re.sub(r"^\d+\.\s*", "", (topic_exp.heading or "").strip()) or f"Topic {idx}"
+        sections.append(StudySection(heading=clean_inline_prose(clean_h) or clean_h, blocks=blocks))
 
     if chapter.definitions or chapter.important_terminology:
         def_blocks: list[ContentBlock] = [
-            DefinitionBlock(term=d.term, definition=d.definition, example=d.example)
+            DefinitionBlock(
+                term=clean_inline_prose(d.term) or d.term,
+                definition=clean_inline_prose(d.definition),
+                example=clean_inline_prose(d.example),
+            )
             for d in [*chapter.definitions, *chapter.important_terminology]
         ]
         sections.append(StudySection(heading="Key Definitions & Terminology", blocks=def_blocks))
@@ -160,20 +209,47 @@ def structured_chapter_to_study_document(chapter: StructuredStudyChapterSchema) 
     if chapter.formulas or chapter.reactions:
         eq_blocks: list[ContentBlock] = []
         for f in chapter.formulas:
-            eq_blocks.append(FormulaBlock(name=f.name, latex=f.latex, note=f.note))
+            eq_blocks.append(FormulaBlock(name=clean_inline_prose(f.name) or f.name, latex=f.latex, note=clean_inline_prose(f.note)))
         for r in chapter.reactions:
             eq_blocks.append(
-                ReactionBlock(name=r.name, equation=r.equation, conditions=r.conditions, explanation=r.explanation)
+                ReactionBlock(name=clean_inline_prose(r.name) or r.name, equation=r.equation, conditions=clean_inline_prose(r.conditions), explanation=clean_inline_prose(r.explanation))
             )
         sections.append(StudySection(heading="Key Formulas & Equations", blocks=eq_blocks))
 
-    if chapter.tables:
-        sections.append(
-            StudySection(
-                heading="Comparison & Reference Tables",
-                blocks=[TableBlock(headers=t.headers, rows=t.rows, caption=t.caption) for t in chapter.tables if t.headers and t.rows],
+    if chapter.timelines and subj == "Social Science":
+        tl_blocks: list[ContentBlock] = [
+            TimelineBlock(
+                title=clean_inline_prose(tl.title) or tl.title,
+                events=[(clean_inline_prose(ev.year), clean_inline_prose(ev.event)) for ev in tl.events if ev.year or ev.event],
             )
-        )
+            for tl in chapter.timelines
+            if tl.events
+        ]
+        if tl_blocks:
+            sections.append(StudySection(heading="Important Dates & Chronological Timeline", blocks=tl_blocks))
+
+    if chapter.tables:
+        tbl_blocks = [
+            TableBlock(
+                headers=[clean_inline_prose(h) for h in t.headers],
+                rows=[[clean_inline_prose(c) for c in r] for r in t.rows],
+                caption=clean_inline_prose(t.caption),
+            )
+            for t in chapter.tables
+            if t.headers and t.rows
+        ]
+        if tbl_blocks:
+            sections.append(StudySection(heading="Comparison & Reference Tables", blocks=tbl_blocks))
+
+    if chapter.important_ncert_facts or chapter.real_world_examples:
+        fact_blocks: list[ContentBlock] = []
+        if chapter.important_ncert_facts:
+            fact_blocks.append(SubheadingBlock(title="Important NCERT Facts"))
+            fact_blocks.append(BulletBlock(items=[clean_inline_prose(x) for x in chapter.important_ncert_facts if x]))
+        if chapter.real_world_examples:
+            fact_blocks.append(SubheadingBlock(title="Real-World Applications & Connections"))
+            fact_blocks.append(BulletBlock(items=[clean_inline_prose(x) for x in chapter.real_world_examples if x]))
+        sections.append(StudySection(heading="NCERT Key Facts & Applications", blocks=fact_blocks))
 
     # Attach any standalone image_requirements near matching sections or dedicated visual section
     existing_diag_titles = {
@@ -183,6 +259,8 @@ def structured_chapter_to_study_document(chapter: StructuredStudyChapterSchema) 
         if isinstance(blk, DiagramBlock)
     }
     for vr in chapter.image_requirements:
+        if not _is_valid_visual_req(vr):
+            continue
         if vr.topic.lower() in existing_diag_titles:
             continue
         diag = DiagramBlock(
@@ -202,38 +280,40 @@ def structured_chapter_to_study_document(chapter: StructuredStudyChapterSchema) 
                 placed = True
                 break
         if not placed and sections:
-            sections[0].blocks.append(diag)
+            target_idx = 1 if len(sections) > 1 and "objective" in sections[0].heading.lower() else 0
+            sections[target_idx].blocks.append(diag)
 
     qa_items = [*chapter.examples, *chapter.mcqs, *chapter.short_answer_questions, *chapter.long_answer_questions]
     if qa_items:
         qa_blocks: list[ContentBlock] = []
         for q in qa_items:
             tag = "Verified CBSE PYQ" if q.is_verified_pyq else "Practice Question"
-            q_text = f"[{tag}] {q.question}"
+            q_text = f"[{tag}] {clean_inline_prose(q.question)}"
             if q.options:
-                q_text += "\n" + "  ".join(q.options)
-            ans_text = q.answer + (f"\n{q.explanation}" if q.explanation else "") + f"\nSource: {q.source_reference}"
-            qa_blocks.append(QABlock(marks=q.marks, question=q_text, steps=list(q.steps), answer=ans_text))
+                q_text += "\n" + "  ".join(clean_inline_prose(o) for o in q.options)
+            ans_text = clean_inline_prose(q.answer) + (f"\n{clean_inline_prose(q.explanation)}" if q.explanation else "") + f"\nSource: {q.source_reference}"
+            qa_blocks.append(QABlock(marks=q.marks, question=q_text, steps=[_clean_step_item(st) for st in q.steps], answer=ans_text))
         sections.append(StudySection(heading="Practice Questions & Board Prep", blocks=qa_blocks))
 
     tips_blocks: list[ContentBlock] = []
     for err in chapter.common_mistakes:
-        tips_blocks.append(WarningBlock(title="Common Mistake to Avoid", content=err))
+        tips_blocks.append(WarningBlock(title="Common Mistake to Avoid", content=clean_inline_prose(err)))
+    for conf in chapter.frequently_confused_concepts:
+        tips_blocks.append(WarningBlock(title="Frequently Confused Concept", content=clean_inline_prose(conf)))
     for tip in chapter.important_exam_points:
-        tips_blocks.append(ExamTipBlock(title="CBSE Exam Point", content=tip))
+        tips_blocks.append(ExamTipBlock(title="CBSE Exam Point", content=clean_inline_prose(tip)))
+    if chapter.chapter_summary:
+        tips_blocks.append(RevisionBoxBlock(title="Chapter Summary", points=[clean_inline_prose(p) for p in chapter.chapter_summary if p]))
     if chapter.revision_summary:
-        tips_blocks.append(RevisionBoxBlock(title="Quick Revision Summary", points=list(chapter.revision_summary)))
+        tips_blocks.append(RevisionBoxBlock(title="Last-Minute Revision Sheet", points=[clean_inline_prose(p) for p in chapter.revision_summary if p]))
     if tips_blocks:
-        sections.append(StudySection(heading="Exam Tips & Quick Revision", blocks=tips_blocks))
+        sections.append(StudySection(heading="Exam Tips, Summary & Last-Minute Revision", blocks=tips_blocks))
 
-    subj = chapter.subject or detect_subject(chapter.title)
-    sub_disc = chapter.sub_discipline or detect_sub_discipline(chapter.title, subj)
-    doc_type = chapter.document_type or detect_document_type(chapter.title)
     return StudyDocument(
-        title=chapter.title,
+        title=clean_inline_prose(chapter.title) or chapter.title,
         subject=subj,
         sub_discipline=sub_disc,
         document_type=doc_type,
-        overview=chapter.introduction,
+        overview=clean_inline_prose(chapter.introduction),
         sections=sections,
     )

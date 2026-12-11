@@ -42,7 +42,7 @@ from pdf_templates import (
 
 logger = logging.getLogger("study_coach_bot.visual_pipeline")
 
-DEFAULT_RESEARCH_TIME_BUDGET_SECONDS = 45.0
+DEFAULT_RESEARCH_TIME_BUDGET_SECONDS = 90.0
 
 
 def _bytes_to_data_uri(data: bytes, mime_type: str) -> str:
@@ -59,11 +59,13 @@ def _build_generated_asset(
 ) -> ImageAsset | None:
     """Try building an original procedural SVG/Matplotlib diagram (or labeled AI illustration) for `plan_item`."""
     key = plan_item.fallback_diagram_key or plan_item.concept
+    # Do not replace archival historical photographs with a generic 3-box concept flow diagram
+    render_labels = () if (plan_item.image_type in ("photograph", "illustration", "map") and not plan_item.fallback_diagram_key) else required_labels
     rendered = render_diagram(
         diagram_key=key,
         title=plan_item.concept,
         caption=plan_item.caption or plan_item.concept,
-        labels=required_labels,
+        labels=render_labels,
     )
     if rendered is not None:
         mime = "image/svg+xml" if rendered.is_svg else "image/png"
@@ -387,15 +389,62 @@ def enrich_study_document_with_visuals(
                     labels=existing.labels or diag_blk.labels,
                 )
         else:
-            target_sec.blocks = _insert_block_near_explanation(target_sec.blocks, diag_blk)
+            # Check if another content section already holds a placeholder for this same visual
+            placed_elsewhere = False
+            for other_sec in updated_sections:
+                other_idx = _find_matching_diagram_idx(other_sec.blocks, plan_item)
+                if other_idx is not None:
+                    existing = other_sec.blocks[other_idx]
+                    assert isinstance(existing, DiagramBlock)
+                    if not existing.image_data_uri:
+                        other_sec.blocks[other_idx] = replace(
+                            diag_blk,
+                            title=existing.title or diag_blk.title,
+                            caption=existing.caption or diag_blk.caption,
+                            labels=existing.labels or diag_blk.labels,
+                        )
+                    placed_elsewhere = True
+                    break
+            if not placed_elsewhere:
+                target_sec.blocks = _insert_block_near_explanation(target_sec.blocks, diag_blk)
 
-    # Number all DiagramBlocks sequentially and gather external references
+    # Number all DiagramBlocks sequentially, deduplicate leftovers, and normalize origin badges
     fig_num = 1
     ref_rows: list[list[str]] = []
+    seen_diag_titles: set[str] = set()
+    seen_diag_uris: set[str] = set()
     for sec in updated_sections:
         numbered_blocks: list[ContentBlock] = []
         for blk in sec.blocks:
             if isinstance(blk, DiagramBlock):
+                title_key = (blk.title or blk.diagram_key or "").strip().lower()
+                if title_key in {"none", "n/a", "na", "null", "nil", "no diagram"}:
+                    continue
+                if title_key and title_key in seen_diag_titles:
+                    continue
+                if blk.image_data_uri and blk.image_data_uri in seen_diag_uris:
+                    continue
+                if not blk.origin_type and not blk.image_data_uri:
+                    # Do not convert un-resolved "(photograph)" or "(map)" placeholders into 3-box concept flowcharts
+                    is_photo_placeholder = any(tok in (blk.caption or "").lower() for tok in ("(photograph)", "(map)"))
+                    rendered_check = render_diagram(
+                        diagram_key=blk.diagram_key,
+                        title=blk.title,
+                        caption=blk.caption,
+                        labels=() if is_photo_placeholder else blk.labels,
+                    )
+                    if rendered_check is None:
+                        continue
+                    blk = replace(
+                        blk,
+                        origin_type="generated_diagram",
+                        source_name=blk.source_name or "CBSE Class 10 AI Study Coach (Original Educational Illustration)",
+                        license_name=blk.license_name or "Original Generated Educational Diagram",
+                    )
+                if title_key:
+                    seen_diag_titles.add(title_key)
+                if blk.image_data_uri:
+                    seen_diag_uris.add(blk.image_data_uri)
                 numbered = replace(blk, figure_number=fig_num)
                 numbered_blocks.append(numbered)
                 if numbered.origin_type == "web_verified" and (numbered.source_url or numbered.source_name):

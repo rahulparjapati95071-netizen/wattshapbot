@@ -338,6 +338,8 @@ def clean_inline_prose(text: str) -> str:
     out = (text or "").strip()
     if not out:
         return ""
+    out = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), out)
+    out = out.replace("\u00a0", " ")
     out = re.sub(r"<br\s*/?>", "\n", out, flags=re.IGNORECASE)
     out = re.sub(r"\$\$([^$]+)\$\$", lambda m: latex_to_clean_unicode(m.group(1)), out)
     out = re.sub(r"\$([^$\n]+)\$", lambda m: latex_to_clean_unicode(m.group(1)), out)
